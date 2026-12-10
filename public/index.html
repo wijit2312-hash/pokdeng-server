@@ -15,7 +15,7 @@ main{max-width:560px;margin:0 auto;padding:16px 16px 104px;display:flex;flex-dir
 h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance;line-height:1.25}
 h1{font-size:1.5rem;overflow-wrap:anywhere}h2{font-size:1.15rem}h3{font-size:1rem}
 button,input,select{font:inherit;color:inherit}
-button{cursor:pointer;border:1px solid var(--line);background:var(--raise);border-radius:10px;padding:10px 14px;min-height:44px}
+button{touch-action:manipulation;cursor:pointer;border:1px solid var(--line);background:var(--raise);border-radius:10px;padding:10px 14px;min-height:44px}
 button.primary{background:var(--brass);border-color:var(--brass);color:#1c1505;font-family:var(--display);font-weight:700}
 button:disabled{opacity:.45;cursor:not-allowed}
 input[type=text],input[type=number],select{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;width:100%;min-width:0}
@@ -196,21 +196,47 @@ function pokSeat(p){const bet=(R.bets[p.id]||0)+(pend.b[p.id]||0),o=R.out[p.id]|
   <div class="seg" role="group" aria-label="ผลของ ${esc(p.name)}">${seg("w","ชนะ")}${seg("l","แพ้")}${seg("t","เจ๊า")}</div>
   <label class="strow"><span>ไพ่ฝ่ายชนะ</span><select id="s${p.id}" data-st="${p.id}">${ST.map((s,i)=>`<option value="${i}" ${i===si?"selected":""}>${s[0]} x${s[1]}</option>`).join("")}</select></label>
   <div class="prev num ${d>0?"pos":d<0?"neg":"muted"}">${o?(o==="t"?"รอบนี้ เจ๊า":"รอบนี้ "+signed(d)):""}</div></div>`}
+function statusHTML(t){return `<p class="status" role="status">${esc(t)}</p>`}
 function renderPok(){const d=person(R.dealer);let dd=0,any=false;for(const p of players())if(R.out[p.id]){any=true;dd-=delta(p.id)}
-  return `${tabsHTML()}<p class="status" role="status">${esc(R.note||("รอบที่ "+(R.round+1)+" ใส่เดิมพันและผลของแต่ละคน"))}</p>
-  ${d?`<div class="seat dealer${d.id===me?" me":""}"><div class="who">${nameHTML(d,"เจ้ามือ")}${moneyHTML(d)}</div>
+  const parts=[["tabs",tabsHTML()],["status",statusHTML(R.note||("รอบที่ "+(R.round+1)+" ใส่เดิมพันและผลของแต่ละคน"))]];
+  if(d)parts.push(["d"+d.id,`<div class="seat dealer${d.id===me?" me":""}"><div class="who">${nameHTML(d,"เจ้ามือ")}${moneyHTML(d)}</div>
   <div class="who">${topBtn(d)}</div>${topHTML(d)}
   <label class="strow"><span>เปลี่ยนเจ้ามือ</span><select id="dealer-pick" data-dealer="1">${R.people.map(p=>`<option value="${p.id}" ${p.id===R.dealer?"selected":""}>${esc(p.name)}</option>`).join("")}</select></label>
-  <div class="prev num muted">${any?"รอบนี้ "+(dd===0?"เท่าทุน":signed(dd)):""}</div></div>`:""}
-  ${players().map(pokSeat).join("")}${players().length?"":'<p class="muted" style="text-align:center;margin:0">ยังไม่มีผู้เล่นคนอื่น ส่งลิงก์ห้องให้เพื่อนได้เลย</p>'}${joinHTML()}${barHTML("บันทึกรอบ")}`}
+  <div class="prev num muted">${any?"รอบนี้ "+(dd===0?"เท่าทุน":signed(dd)):""}</div></div>`]);
+  for(const p of players())parts.push(["p"+p.id,pokSeat(p)]);
+  if(!players().length)parts.push(["empty",'<p class="muted" style="text-align:center;margin:0">ยังไม่มีผู้เล่นคนอื่น ส่งลิงก์ห้องให้เพื่อนได้เลย</p>']);
+  parts.push(["join",joinHTML()],["bar",barHTML("บันทึกรอบ")]);return parts}
 function renderPoker(){const pot=R.people.reduce((a,p)=>a+(R.pk[p.id]||0)+(pend.k[p.id]||0),0);
-  return `${tabsHTML()}<p class="status" role="status">${esc(R.note||("ตาที่ "+(R.round+1)+" ใส่เงินที่แต่ละคนลงกอง แล้วเลือกคนชนะ"))}</p>
-  <div class="seat dealer"><div class="who"><span class="name">กองกลาง</span><span class="money num">${baht(pot)}</span></div></div>
-  ${R.people.map(p=>`<div class="seat${p.id===me?" me":""}"><div class="who">${nameHTML(p)}${moneyHTML(p)}</div>
+  const parts=[["tabs",tabsHTML()],["status",statusHTML(R.note||("ตาที่ "+(R.round+1)+" ใส่เงินที่แต่ละคนลงกอง แล้วเลือกคนชนะ"))],
+    ["pot",`<div class="seat dealer"><div class="who"><span class="name">กองกลาง</span><span class="money num">${baht(pot)}</span></div></div>`]];
+  for(const p of R.people)parts.push(["k"+p.id,`<div class="seat${p.id===me?" me":""}"><div class="who">${nameHTML(p)}${moneyHTML(p)}</div>
   <div class="who">${topBtn(p)}</div>${topHTML(p)}
   <div class="betrow"><input type="number" class="num" id="k${p.id}" data-pk="${p.id}" inputmode="numeric" min="0" step="1" value="${draft.k[p.id]!=null?esc(draft.k[p.id]):(((R.pk[p.id]||0)+(pend.k[p.id]||0))||"")}" placeholder="ลงกอง (บาท)" aria-label="เงินลงกองของ ${esc(p.name)}">
   ${[1,10,50,100].map(v=>`<button data-act="kplus" data-id="${p.id}" data-v="${v}">+${v}</button>`).join("")}<button data-act="kclr" data-id="${p.id}" aria-label="ล้างเงินลงกอง">0</button></div>
-  <div class="seg one"><button class="w" data-act="pwin" data-id="${p.id}" aria-pressed="${!!R.pw[p.id]}">${R.pw[p.id]?"ชนะกองนี้":"กดถ้าชนะ"}</button></div></div>`).join("")}${joinHTML()}${barHTML("บันทึกตานี้")}`}
+  <div class="seg one"><button class="w" data-act="pwin" data-id="${p.id}" aria-pressed="${!!R.pw[p.id]}">${R.pw[p.id]?"ชนะกองนี้":"กดถ้าชนะ"}</button></div></div>`]);
+  parts.push(["join",joinHTML()],["bar",barHTML("บันทึกตานี้")]);return parts}
+// วาดเฉพาะส่วนที่เปลี่ยนจริง ปุ่มของคนอื่นขยับไม่ทำให้ปุ่มที่กำลังกดอยู่ถูกสร้างใหม่ (กดแล้วไม่หลุด)
+// แก้เฉพาะจุดที่ต่างในชิ้นเดิม (ข้อความ ค่า สถานะปุ่ม) ไม่สร้างปุ่มใหม่ถ้าโครงเหมือนเดิม
+function kids(a,b){const ac=[...a.childNodes],bc=[...b.childNodes];
+  if(ac.length!==bc.length){a.replaceChildren(...bc);return}
+  for(let i=0;i<ac.length;i++)morph(ac[i],bc[i])}
+function morph(a,b){
+  if(a.nodeType!==b.nodeType||a.nodeName!==b.nodeName){a.replaceWith(b);return}
+  if(a.nodeType===3){if(a.data!==b.data)a.data=b.data;return}
+  if(a.nodeType!==1)return;
+  for(const at of [...a.attributes])if(!b.hasAttribute(at.name))a.removeAttribute(at.name);
+  for(const at of [...b.attributes])if(a.getAttribute(at.name)!==at.value)a.setAttribute(at.name,at.value);
+  if(a.nodeName==="INPUT"){if(a!==document.activeElement&&a.value!==b.value)a.value=b.value;return}
+  const sv=a.nodeName==="SELECT"?b.value:null;
+  kids(a,b);
+  if(sv!==null&&a!==document.activeElement&&a.value!==sv)a.value=sv}
+function paint(parts){const root=$("table"),have={},used=new Set();
+  for(const c of [...root.children]){if(c.dataset&&c.dataset.k)have[c.dataset.k]=c;else c.remove()}
+  let prev=null;
+  for(const [k,html] of parts){let el=have[k];if(!el){el=document.createElement("div");el.dataset.k=k;el.style.display="contents"}
+    if(el.__h!==html){if(el.__h==null)el.innerHTML=html;else{const tmp=document.createElement("div");tmp.innerHTML=html;kids(el,tmp)}el.__h=html}
+    const want=prev?prev.nextSibling:root.firstChild;if(want!==el)root.insertBefore(el,want);prev=el;used.add(k)}
+  for(const k in have)if(!used.has(k))have[k].remove()}
 
 function render(){
   const inRoom=!!(agreed&&me&&R);
@@ -223,9 +249,9 @@ function render(){
   const ae=document.activeElement,fid=ae&&ae.id&&ae.closest&&ae.closest("#table")?ae.id:null,fv=fid?ae.value:null;
   const keep={};for(const k of["tjname","tjmoney"]){const el=$(k);if(el)keep[k]=el.value}
   document.querySelectorAll("#table [data-keep]").forEach(el=>{keep[el.id]=el.value});
-  $("table").innerHTML=R.game==="poker"?renderPoker():renderPok();
-  for(const k in keep){const el=$(k);if(el)el.value=keep[k]}
-  if(fid){const el=$(fid);if(el){if(el.tagName==="INPUT")el.value=fv;el.focus()}}
+  paint(R.game==="poker"?renderPoker():renderPok());
+  for(const k in keep){const el=$(k);if(el&&el.value!==keep[k])el.value=keep[k]}
+  if(fid){const el=$(fid);if(el&&el!==document.activeElement){if(el.tagName==="INPUT")el.value=fv;el.focus()}}
   if(!$("link").value||$("link").dataset.r!==roomKey){$("link").value=location.origin+"/?room="+encodeURIComponent(R.name);$("link").dataset.r=roomKey}
   if(!(document.activeElement&&document.activeElement.closest("#mlist")))
     $("mlist").innerHTML=R.people.map(p=>`<div class="mrow"><input type="text" id="mn${p.id}" data-mn="${p.id}" maxlength="20" value="${esc(p.name)}" aria-label="ชื่อ">
