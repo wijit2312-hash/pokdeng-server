@@ -123,13 +123,23 @@ const timers={};
 
 let lastMsg=Date.now();
 const pend={b:{},k:{}}, draft={b:{},k:{}}, qs={};
-let lastGood=null, restoring=false;
+let lastGood=null, restoring=false, reloading=false;
+const BUILD="__BUILD__";
+function autoReload(b){ // มีเวอร์ชันใหม่: โหลดหน้าใหม่เองเมื่อไม่มีใครกำลังพิมพ์ ชื่อและยอดอยู่ครบ
+  try{if(sessionStorage.getItem("pk-rl")===b)return}catch(e){}
+  if(reloading)return;reloading=true;
+  const go=()=>{const ae=document.activeElement;
+    const busy=(ae&&(ae.tagName==="INPUT"||ae.tagName==="SELECT"))||Object.values(pend.b).some(Boolean)||Object.values(pend.k).some(Boolean)||Object.keys(draft.b).length||Object.keys(draft.k).length;
+    if(busy)return setTimeout(go,3000);
+    try{sessionStorage.setItem("pk-rl",b)}catch(e){}location.reload()};
+  setTimeout(go,1500)}
 function applyState(s){
   if(s&&R&&s.rid===R.rid&&(s.v||0)<(R.v||0))return; // ข้ามข้อมูลที่เก่ากว่าที่มีอยู่
   if(!s&&me&&lastGood){ // ห้องหายเพราะเซิร์ฟเวอร์รีสตาร์ต/อัปเดต: ส่งข้อมูลล่าสุดกลับไปกู้ห้อง ยอดไม่หาย
     if(!restoring){restoring=true;post("restore",{state:lastGood}).then(()=>{restoring=false;render()})}
     return}
   R=s;gotState=true;if(s)lastGood=s;
+  if(s&&s.build&&BUILD.indexOf("__")!==0&&s.build!==BUILD)autoReload(s.build);
   if(me&&(!R||!R.people.some(p=>p.id===me))){me=null;delete ids[roomKey];lsSet("pk-ids",ids)}
 }
 async function post(type,extra){

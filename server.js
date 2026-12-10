@@ -4,6 +4,7 @@
 const http = require("http"), fs = require("fs"), path = require("path");
 const PORT = process.env.PORT || 3000;
 const MAXP = 9, MAXROOMS = 200, MAXBODY = 65536;
+const BUILD = process.env.RENDER_GIT_COMMIT || String(Date.now()); // เลขเวอร์ชัน ใช้บอกหน้าจอให้โหลดเวอร์ชันใหม่เอง
 const DATA = process.env.DATA_FILE || path.join(__dirname, "data.json");
 const ST = [["ธรรมดา", 1], ["สองเด้ง", 2], ["สามเด้ง", 3], ["เรียง", 3], ["สามเหลือง", 3], ["ตอง", 5], ["สเตรทฟลัช", 5]];
 
@@ -155,7 +156,7 @@ function apply(room, a) {
 function view(k) {
   const r = rooms[k]; if (!r) return null;
   const online = [...new Set([...(conns[k] || [])].map(c => c.pid).filter(Boolean))];
-  return Object.assign({}, r, { online, canUndo: !!r.last, last: undefined, owes: owes(r) });
+  return Object.assign({}, r, { online, canUndo: !!r.last, last: undefined, owes: owes(r), build: BUILD });
 }
 function broadcast(k) {
   // ห้องหาย (เช่นหลังรีสตาร์ต): ส่งสัญญาณ gone ให้หน้าจอรุ่นใหม่กู้ห้องเอง หน้าจอรุ่นเก่าจะคงข้อมูลเดิมไว้
@@ -169,7 +170,7 @@ const server = http.createServer((req, res) => {
   if (req.method === "GET" && (u.pathname === "/" || u.pathname === "/index.html")) {
     fs.readFile(path.join(__dirname, "public", "index.html"), (e, buf) => {
       if (e) { res.writeHead(500); return res.end("missing public/index.html"); }
-      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" }); res.end(buf);
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }); res.end(buf.toString("utf8").replace("__BUILD__", BUILD));
     });
   } else if (req.method === "GET" && u.pathname === "/healthz") {
     json(res, 200, { ok: true, rooms: Object.keys(rooms).length });
