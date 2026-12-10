@@ -3,7 +3,7 @@
 "use strict";
 const http = require("http"), fs = require("fs"), path = require("path");
 const PORT = process.env.PORT || 3000;
-const MAXP = 9, MAXROOMS = 200, MAXBODY = 4096;
+const MAXP = 9, MAXROOMS = 200, MAXBODY = 65536;
 const DATA = process.env.DATA_FILE || path.join(__dirname, "data.json");
 const ST = [["ธรรมดา", 1], ["สองเด้ง", 2], ["สามเด้ง", 3], ["เรียง", 3], ["สามเหลือง", 3], ["ตอง", 5], ["สเตรทฟลัช", 5]];
 
@@ -17,7 +17,27 @@ const keyOf = n => String(n || "").trim().toLowerCase().slice(0, 30);
 const int = (v, lo, hi) => { v = Math.floor(Number(v)); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0; };
 const baht = n => (n < 0 ? "-" : "") + "฿" + Math.abs(n).toLocaleString("en-US");
 const signed = n => (n > 0 ? "+" : "") + baht(n);
-function newRoom(name) { return { name, people: [], dealer: null, nid: 1, game: "pok", bets: {}, locked: {}, out: {}, st: {}, pk: {}, pw: {}, round: 0, log: [], last: null, note: "", t: Date.now() }; }
+function newRoom(name) { return { name, people: [], dealer: null, nid: 1, game: "pok", bets: {}, locked: {}, out: {}, st: {}, pk: {}, pw: {}, round: 0, log: [], last: null, note: "", t: Date.now(), rid: Date.now(), v: 0 }; }
+
+// กู้ห้องจากข้อมูลล่าสุดที่หน้าจอผู้เล่นถืออยู่ (ใช้หลังเซิร์ฟเวอร์รีสตาร์ตหรืออัปเดต) รับเฉพาะรูปแบบที่ถูกต้อง
+function restoreRoom(name, s) {
+  const r = newRoom(name); if (!s || !Array.isArray(s.people)) return r;
+  const str = (v, n) => String(v == null ? "" : v).slice(0, n);
+  r.people = s.people.slice(0, MAXP).map(p => ({ id: int(p && p.id, 1, 1e6), name: str(p && p.name, 20).trim() || "ผู้เล่น", chips: int(p && p.chips, -1e9, 1e9), net: int(p && p.net, -1e9, 1e9), buyin: int(p && p.buyin, 0, 1e9) }))
+    .filter((p, i, a) => p.id && a.findIndex(x => x.id === p.id) === i);
+  const has = i => r.people.some(p => p.id === i);
+  r.nid = Math.max(int(s.nid, 1, 1e6), ...r.people.map(p => p.id + 1), 1);
+  r.dealer = has(Number(s.dealer)) ? Number(s.dealer) : (r.people[0] ? r.people[0].id : null);
+  r.game = s.game === "poker" ? "poker" : "pok"; r.round = int(s.round, 0, 1e6);
+  const map = (m, f) => { const o = {}; for (const k in (m || {})) if (has(Number(k))) { const v = f(m[k]); if (v !== undefined) o[k] = v; } return o; };
+  r.bets = map(s.bets, v => int(v, 0, 1e6)); r.pk = map(s.pk, v => int(v, 0, 1e6));
+  r.locked = map(s.locked, v => v ? true : undefined); r.pw = map(s.pw, v => v ? true : undefined);
+  r.out = map(s.out, v => ["w", "l", "t"].includes(v) ? v : undefined); r.st = map(s.st, v => int(v, 0, ST.length - 1));
+  r.log = (Array.isArray(s.log) ? s.log : []).slice(0, 40).map(l => str(l, 400));
+  if (s.settle && Array.isArray(s.settle.lines)) r.settle = { lines: s.settle.lines.slice(0, 40).map(l => str(l, 120)), rounds: int(s.settle.rounds, 0, 1e6), t: int(s.settle.t, 0, 1e15) };
+  r.note = "กู้ข้อมูลห้องกลับมาแล้วหลังเซิร์ฟเวอร์รีสตาร์ต";
+  return r;
+}
 
 // ใครต้องจ่ายใคร คิดจากยอดได้-เสียสะสมของแต่ละคน
 function owes(room) {
@@ -49,8 +69,13 @@ function apply(room, a) {
     case "bet":
       if (p && room.locked[id]) return { error: p.name + " ยืนยันเดิมพันแล้ว เปลี่ยนไม่ได้จนกว่าจะจบรอบ" };
       if (p) room.bets[id] = int(a.v, 0, 1e6); break;
+    case "betadd":
+      if (p && room.locked[id]) return { error: p.name + " ยืนยันเดิมพันแล้ว เปลี่ยนไม่ได้จนกว่าจะจบรอบ" };
+      if (p) room.bets[id] = int((room.bets[id] || 0) + int(a.d, -1e6, 1e6), 0, 1e6); break;
+    case "pkadd": if (p) room.pk[id] = int((room.pk[id] || 0) + int(a.d, -1e6, 1e6), 0, 1e6); break;
     case "lock":
       if (!p) break;
+      if (a.v !== undefined && a.v !== null && a.v !== "" && !room.locked[id]) room.bets[id] = int(a.v, 0, 1e6);
       if (!(room.bets[id] >= 1)) return { error: p.name + " ยังไม่ได้ใส่เดิมพัน (ขั้นต่ำ ฿1)" };
       room.locked[id] = true; room.note = p.name + " ลงเดิมพัน " + baht(room.bets[id]) + " แล้ว"; break;
     case "out":
@@ -161,19 +186,28 @@ const server = http.createServer((req, res) => {
       if (dead) return; let a;
       try { a = JSON.parse(body); } catch (e) { return json(res, 400, { error: "ข้อมูลไม่ถูกต้อง" }); }
       const k = keyOf(a && a.room); if (!k) return json(res, 400, { error: "ตั้งชื่อห้องก่อน" });
+      if (a.type === "restore") { // สร้างห้องคืนเฉพาะเมื่อห้องหายไปจริง ถ้ามีอยู่แล้วไม่ทับ
+        if (!rooms[k]) {
+          if (Object.keys(rooms).length >= MAXROOMS) return json(res, 429, { error: "ห้องเต็มระบบแล้ว ลองใหม่ภายหลัง" });
+          rooms[k] = restoreRoom(String(a.room).trim().slice(0, 30), a.state); persist(); broadcast(k);
+        }
+        return json(res, 200, { ok: true, state: view(k) });
+      }
       if (!rooms[k]) {
         if (a.type !== "join") return json(res, 404, { error: "ไม่พบห้องนี้" });
         if (Object.keys(rooms).length >= MAXROOMS) return json(res, 429, { error: "ห้องเต็มระบบแล้ว ลองใหม่ภายหลัง" });
         rooms[k] = newRoom(String(a.room).trim().slice(0, 30));
       }
       const out = apply(rooms[k], a); rooms[k].t = Date.now();
+      if (out.ok) rooms[k].v = (rooms[k].v || 0) + 1;
+      out.state = view(k);
       if (out.ok) { persist(); broadcast(k); }
       json(res, out.ok ? 200 : 400, out);
     });
   } else { res.writeHead(404); res.end("not found"); }
 });
 
-setInterval(() => { for (const k in conns) for (const c of conns[k]) c.res.write(": ping\n\n"); }, 25000);
+setInterval(() => { for (const k in conns) for (const c of conns[k]) c.res.write("event: ping\ndata: 1\n\n"); }, 15000);
 setInterval(() => { // ลบห้องที่ไม่มีคนใช้เกิน 7 วัน
   const old = Date.now() - 7 * 864e5; let ch = false;
   for (const k in rooms) if (rooms[k].t < old && !conns[k]) { delete rooms[k]; ch = true; }

@@ -100,6 +100,7 @@ details ul{padding-left:1.2em;margin:10px 0 0;display:flex;flex-direction:column
     <li>ช่อง "ใครต้องจ่ายใคร" สรุปให้ว่าต้องเก็บเงินจากใครเท่าไหร่ จบเกมแล้วเลือกเจ้ามือคนใหม่ กด "จบเกมและรีเซ็ตยอด" ยอดทุกคนกลับเป็น 0 และสรุปของเกมที่แล้วยังเก็บไว้ให้ดู</li>
     <li>ตัวคูณ: ธรรมดา x1, สองเด้ง x2, สามเด้ง/เรียง/สามเหลือง x3, ตอง/สเตรทฟลัช x5</li>
     <li>โป๊กเกอร์: ใส่เงินที่แต่ละคนลงกอง เลือกคนชนะ (หลายคนได้ถ้าแบ่งกอง) แล้วกดบันทึกตานี้</li>
+    <li>ถ้าเซิร์ฟเวอร์รีสตาร์ตหรือมีการอัปเดตระหว่างเล่น หน้าจอที่เปิดค้างไว้จะต่อใหม่และกู้ยอดกลับให้เอง ไม่ต้องรีเฟรช</li>
     <li>ทุกคนในห้องแก้ตัวเลขได้เท่ากัน ตกลงกันในวงว่าใครเป็นคนกดบันทึก</li>
   </ul></details>
 </section>
@@ -120,21 +121,44 @@ let roomName=new URLSearchParams(location.search).get("room")||"", roomKey=keyOf
 let me=ids[roomKey]||null, R=null, es=null, err="", armed=null, gotState=false, topOpen=null, resetArmed=false;
 const timers={};
 
-async function send(type,extra){
-  try{const r=await fetch("/api",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({room:roomName,type},extra||{}))});
-    const j=await r.json();err=j.error||"";if(j.error)render();return j}
-  catch(e){err="ส่งข้อมูลไม่ได้ เช็กอินเทอร์เน็ตแล้วลองอีกครั้ง";render();return{error:err}}
+let lastMsg=Date.now();
+const pend={b:{},k:{}}, draft={b:{},k:{}}, qs={};
+let lastGood=null, restoring=false;
+function applyState(s){
+  if(s&&R&&s.rid===R.rid&&(s.v||0)<(R.v||0))return; // ข้ามข้อมูลที่เก่ากว่าที่มีอยู่
+  if(!s&&me&&lastGood){ // ห้องหายเพราะเซิร์ฟเวอร์รีสตาร์ต/อัปเดต: ส่งข้อมูลล่าสุดกลับไปกู้ห้อง ยอดไม่หาย
+    if(!restoring){restoring=true;post("restore",{state:lastGood}).then(()=>{restoring=false;render()})}
+    return}
+  R=s;gotState=true;if(s)lastGood=s;
+  if(me&&(!R||!R.people.some(p=>p.id===me))){me=null;delete ids[roomKey];lsSet("pk-ids",ids)}
 }
+async function post(type,extra){
+  try{const r=await fetch("/api",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({room:roomName,type},extra||{}))});
+    const j=await r.json();err=j.error||"";if(j.state)applyState(j.state);return j}
+  catch(e){err="ส่งข้อมูลไม่ได้ เช็กอินเทอร์เน็ตแล้วลองอีกครั้ง";return{error:err}}
+}
+async function send(type,extra){const j=await post(type,extra);render();return j}
+function enq(key,fn){qs[key]=(qs[key]||Promise.resolve()).then(fn,fn);return qs[key]}
 function later(k,fn){clearTimeout(timers[k]);timers[k]=setTimeout(fn,350)}
+function flushDraft(kind,id){ // ส่งตัวเลขที่พิมพ์ค้างไว้ตามลำดับ
+  clearTimeout(timers[kind+id]);const v=draft[kind][id];if(v==null)return;
+  enq(kind+id,async()=>{await post(kind==="b"?"bet":"pk",{id,v});if(draft[kind][id]===v)delete draft[kind][id];render()});
+}
+function addAmt(kind,id,d){ // ปุ่ม +1 +10 ... ส่งเป็นยอดบวกเพิ่ม กดรัวได้ไม่หาย
+  flushDraft(kind,id);pend[kind][id]=(pend[kind][id]||0)+d;render();
+  enq(kind+id,async()=>{await post(kind==="b"?"betadd":"pkadd",{id,d});pend[kind][id]-=d;render()});
+}
 function connect(){
-  if(es)es.close();gotState=false;
-  es=new EventSource("/events?room="+encodeURIComponent(roomName)+"&pid="+(me||""));
+  if(es)es.close();
+  es=new EventSource("/events?room="+encodeURIComponent(roomName)+"&pid="+(me||""));lastMsg=Date.now();
   es.onopen=()=>{$("conn").textContent="โต๊ะออนไลน์";$("conn").className="tag"};
   es.onerror=()=>{$("conn").textContent="กำลังเชื่อมต่อใหม่";$("conn").className="tag off"};
-  es.onmessage=e=>{R=JSON.parse(e.data);gotState=true;
-    if(me&&(!R||!R.people.some(p=>p.id===me))){me=null;delete ids[roomKey];lsSet("pk-ids",ids)}
-    render()};
+  es.onmessage=e=>{lastMsg=Date.now();applyState(JSON.parse(e.data));render()};
+  es.addEventListener("ping",()=>{lastMsg=Date.now()});
 }
+// ถ้าเงียบเกิน 40 วินาที หรือกลับมาเปิดหน้าจอ ให้ต่อใหม่เองโดยไม่ต้องรีเฟรช
+setInterval(()=>{if(es&&roomKey&&me&&Date.now()-lastMsg>40000)connect()},10000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&es&&roomKey&&me&&(es.readyState!==1||Date.now()-lastMsg>20000))connect()});
 const person=id=>R.people.find(p=>p.id===id);
 const players=()=>R.people.filter(p=>p.id!==R.dealer);
 const delta=id=>{const o=R.out[id],b=R.bets[id]||0,m=ST[R.st[id]||0][1];return o==="w"?b*m:o==="l"?-b*m:0};
@@ -151,11 +175,11 @@ function joinHTML(){return R.people.length<9?`<div class="seat"><h3>เพิ่
   <button data-act="tjoin">เพิ่มเข้าวง</button></div></div>`:""}
 function barHTML(label){return `<p class="err" role="alert">${esc(err)}</p><div class="bar"><div>
   ${R.canUndo?`<button class="side" data-act="undo">ยกเลิกล่าสุด</button>`:""}<button class="primary" data-act="save">${label}</button></div></div>`}
-function pokSeat(p){const bet=R.bets[p.id]||0,o=R.out[p.id]||"",si=R.st[p.id]||0,d=delta(p.id),lk=!!(R.locked&&R.locked[p.id]);
+function pokSeat(p){const bet=(R.bets[p.id]||0)+(pend.b[p.id]||0),o=R.out[p.id]||"",si=R.st[p.id]||0,d=delta(p.id),lk=!!(R.locked&&R.locked[p.id]);
   const seg=(k,t)=>`<button class="${k}" data-act="out" data-id="${p.id}" data-o="${k}" aria-pressed="${o===k}" ${lk?"":"disabled"}>${t}</button>`;
   return `<div class="seat${p.id===me?" me":""}"><div class="who">${nameHTML(p)}${moneyHTML(p)}</div>
   <div class="who">${topBtn(p)}</div>${topHTML(p)}
-  ${lk?`<div class="who"><span>เดิมพัน <strong class="money num">${baht(bet)}</strong></span><span class="role">ล็อกแล้วจนจบรอบ</span></div>`:`<div class="betrow"><input type="number" class="num" id="b${p.id}" data-bet="${p.id}" inputmode="numeric" min="1" step="1" value="${bet||""}" placeholder="ขั้นต่ำ ฿1" aria-label="เดิมพันของ ${esc(p.name)}">
+  ${lk?`<div class="who"><span>เดิมพัน <strong class="money num">${baht(bet)}</strong></span><span class="role">ล็อกแล้วจนจบรอบ</span></div>`:`<div class="betrow"><input type="number" class="num" id="b${p.id}" data-bet="${p.id}" inputmode="numeric" min="1" step="1" value="${draft.b[p.id]!=null?esc(draft.b[p.id]):(bet||"")}" placeholder="ขั้นต่ำ ฿1" aria-label="เดิมพันของ ${esc(p.name)}">
   ${[1,10,50,100].map(v=>`<button data-act="plus" data-id="${p.id}" data-v="${v}">+${v}</button>`).join("")}<button data-act="clr" data-id="${p.id}" aria-label="ล้างเดิมพัน">0</button></div>
   <div class="seg one"><button class="primary" data-act="lock" data-id="${p.id}">ยืนยันเดิมพัน (เปลี่ยนไม่ได้จนจบรอบ)</button></div>`}
   <div class="seg" role="group" aria-label="ผลของ ${esc(p.name)}">${seg("w","ชนะ")}${seg("l","แพ้")}${seg("t","เจ๊า")}</div>
@@ -168,12 +192,12 @@ function renderPok(){const d=person(R.dealer);let dd=0,any=false;for(const p of 
   <label class="strow"><span>เปลี่ยนเจ้ามือ</span><select id="dealer-pick" data-dealer="1">${R.people.map(p=>`<option value="${p.id}" ${p.id===R.dealer?"selected":""}>${esc(p.name)}</option>`).join("")}</select></label>
   <div class="prev num muted">${any?"รอบนี้ "+(dd===0?"เท่าทุน":signed(dd)):""}</div></div>`:""}
   ${players().map(pokSeat).join("")}${players().length?"":'<p class="muted" style="text-align:center;margin:0">ยังไม่มีผู้เล่นคนอื่น ส่งลิงก์ห้องให้เพื่อนได้เลย</p>'}${joinHTML()}${barHTML("บันทึกรอบ")}`}
-function renderPoker(){const pot=R.people.reduce((a,p)=>a+(R.pk[p.id]||0),0);
+function renderPoker(){const pot=R.people.reduce((a,p)=>a+(R.pk[p.id]||0)+(pend.k[p.id]||0),0);
   return `${tabsHTML()}<p class="status" role="status">${esc(R.note||("ตาที่ "+(R.round+1)+" ใส่เงินที่แต่ละคนลงกอง แล้วเลือกคนชนะ"))}</p>
   <div class="seat dealer"><div class="who"><span class="name">กองกลาง</span><span class="money num">${baht(pot)}</span></div></div>
   ${R.people.map(p=>`<div class="seat${p.id===me?" me":""}"><div class="who">${nameHTML(p)}${moneyHTML(p)}</div>
   <div class="who">${topBtn(p)}</div>${topHTML(p)}
-  <div class="betrow"><input type="number" class="num" id="k${p.id}" data-pk="${p.id}" inputmode="numeric" min="0" step="1" value="${R.pk[p.id]||""}" placeholder="ลงกอง (บาท)" aria-label="เงินลงกองของ ${esc(p.name)}">
+  <div class="betrow"><input type="number" class="num" id="k${p.id}" data-pk="${p.id}" inputmode="numeric" min="0" step="1" value="${draft.k[p.id]!=null?esc(draft.k[p.id]):(((R.pk[p.id]||0)+(pend.k[p.id]||0))||"")}" placeholder="ลงกอง (บาท)" aria-label="เงินลงกองของ ${esc(p.name)}">
   ${[1,10,50,100].map(v=>`<button data-act="kplus" data-id="${p.id}" data-v="${v}">+${v}</button>`).join("")}<button data-act="kclr" data-id="${p.id}" aria-label="ล้างเงินลงกอง">0</button></div>
   <div class="seg one"><button class="w" data-act="pwin" data-id="${p.id}" aria-pressed="${!!R.pw[p.id]}">${R.pw[p.id]?"ชนะกองนี้":"กดถ้าชนะ"}</button></div></div>`).join("")}${joinHTML()}${barHTML("บันทึกตานี้")}`}
 
@@ -206,8 +230,8 @@ function render(){
 }
 
 document.addEventListener("input",e=>{const t=e.target.dataset;
-  if(t.bet)later("b"+t.bet,()=>send("bet",{id:Number(t.bet),v:e.target.value}));
-  else if(t.pk)later("k"+t.pk,()=>send("pk",{id:Number(t.pk),v:e.target.value}))});
+  if(t.bet){const id=Number(t.bet);draft.b[id]=e.target.value;later("b"+id,()=>flushDraft("b",id))}
+  else if(t.pk){const id=Number(t.pk);draft.k[id]=e.target.value;later("k"+id,()=>flushDraft("k",id))}});
 document.addEventListener("change",e=>{const t=e.target.dataset;
   if(t.st)send("st",{id:Number(t.st),i:e.target.value});
   else if(t.dealer)send("dealer",{id:Number(e.target.value)});
@@ -223,7 +247,7 @@ document.addEventListener("click",async e=>{
     if(!nm){err="พิมพ์ชื่อของคุณก่อน";return render()}
     roomName=rn;roomKey=keyOf(rn);
     const j=await send("join",{name:nm,money:$("lmoney").value});
-    if(j.ok){me=j.id;ids[roomKey]=me;lsSet("pk-ids",ids);history.replaceState(null,"","/?room="+encodeURIComponent(rn));connect()}
+    if(j.ok){me=j.id;ids[roomKey]=me;lsSet("pk-ids",ids);history.replaceState(null,"","/?room="+encodeURIComponent(rn));connect();render()}
   }
   else if(a==="copy"){try{await navigator.clipboard.writeText($("link").value);b.textContent="คัดลอกแล้ว"}catch(x){$("link").select();b.textContent="กดค้างที่ลิงก์เพื่อคัดลอก"}}
   else if(!R)return;
@@ -232,12 +256,12 @@ document.addEventListener("click",async e=>{
   else if(a==="game")send("game",{g:b.dataset.g});
   else if(a==="topopen"){topOpen=topOpen===id?null:id;render();const el=$("tp"+id);if(el)el.focus()}
   else if(a==="topup"){const el=$("tp"+id);const j=await send("topup",{id,v:el?el.value:0});if(j.ok){topOpen=null;render()}}
-  else if(a==="lock"){clearTimeout(timers["b"+id]);const el=$("b"+id);if(el)await send("bet",{id,v:el.value});send("lock",{id})}
-  else if(a==="plus"){R.bets[id]=(R.bets[id]||0)+Number(b.dataset.v);send("bet",{id,v:R.bets[id]});render()}
-  else if(a==="clr")send("bet",{id,v:0});
+  else if(a==="lock"){flushDraft("b",id);b.disabled=true;enq("b"+id,async()=>{await post("lock",{id});render()})}
+  else if(a==="plus")addAmt("b",id,Number(b.dataset.v));
+  else if(a==="clr"){draft.b[id]="0";flushDraft("b",id)}
   else if(a==="out")send("out",{id,o:R.out[id]===b.dataset.o?null:b.dataset.o});
-  else if(a==="kplus"){R.pk[id]=(R.pk[id]||0)+Number(b.dataset.v);send("pk",{id,v:R.pk[id]});render()}
-  else if(a==="kclr")send("pk",{id,v:0});
+  else if(a==="kplus")addAmt("k",id,Number(b.dataset.v));
+  else if(a==="kclr"){draft.k[id]="0";flushDraft("k",id)}
   else if(a==="pwin")send("pw",{id,on:!R.pw[id]});
   else if(a==="save")send("save");
   else if(a==="undo")send("undo");
