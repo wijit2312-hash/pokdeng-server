@@ -17,9 +17,10 @@ const keyOf = n => String(n || "").trim().toLowerCase().slice(0, 30);
 const int = (v, lo, hi) => { v = Math.floor(Number(v)); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0; };
 const baht = n => (n < 0 ? "-" : "") + "฿" + Math.abs(n).toLocaleString("en-US");
 const signed = n => (n > 0 ? "+" : "") + baht(n);
-function newRoom(name) { return { name, people: [], dealer: null, nid: 1, game: "pok", bets: {}, out: {}, st: {}, pk: {}, pw: {}, round: 0, log: [], last: null, note: "", t: Date.now() }; }
+function newRoom(name) { return { name, people: [], dealer: null, nid: 1, game: "pok", bets: {}, locked: {}, out: {}, st: {}, pk: {}, pw: {}, round: 0, log: [], last: null, note: "", t: Date.now() }; }
 
 function apply(room, a) {
+  room.locked = room.locked || {};
   const id = Number(a.id), P = i => room.people.find(p => p.id === i), p = P(id);
   const players = () => room.people.filter(x => x.id !== room.dealer);
   const delta = i => { const o = room.out[i], b = room.bets[i] || 0, m = ST[room.st[i] || 0][1]; return o === "w" ? b * m : o === "l" ? -b * m : 0; };
@@ -32,10 +33,24 @@ function apply(room, a) {
       room.people.push(np); if (room.dealer == null) room.dealer = np.id;
       room.note = name + " เข้าร่วมวงแล้ว"; return { ok: true, id: np.id };
     }
-    case "bet": if (p) room.bets[id] = int(a.v, 0, 1e6); break;
-    case "out": if (p) room.out[id] = ["w", "l", "t"].includes(a.o) ? a.o : null; room.note = ""; break;
+    case "bet":
+      if (p && room.locked[id]) return { error: p.name + " ยืนยันเดิมพันแล้ว เปลี่ยนไม่ได้จนกว่าจะจบรอบ" };
+      if (p) room.bets[id] = int(a.v, 0, 1e6); break;
+    case "lock":
+      if (!p) break;
+      if (!(room.bets[id] >= 1)) return { error: p.name + " ยังไม่ได้ใส่เดิมพัน (ขั้นต่ำ ฿1)" };
+      room.locked[id] = true; room.note = p.name + " ลงเดิมพัน " + baht(room.bets[id]) + " แล้ว"; break;
+    case "out":
+      if (p && a.o && !room.locked[id]) return { error: p.name + " ต้องยืนยันเดิมพันก่อนใส่ผล" };
+      if (p) room.out[id] = ["w", "l", "t"].includes(a.o) ? a.o : null; room.note = ""; break;
+    case "topup": {
+      if (!p) break; const v = int(a.v, 0, 1e6);
+      if (v < 1) return { error: "ใส่จำนวนเงินที่จะเพิ่มทุนก่อน" };
+      p.chips += v; p.buyin = (p.buyin || 0) + v;
+      room.note = p.name + " เพิ่มทุน +" + baht(v); room.log.unshift(p.name + " เพิ่มทุน +" + baht(v)); room.log = room.log.slice(0, 40); break;
+    }
     case "st": if (p) room.st[id] = int(a.i, 0, ST.length - 1); break;
-    case "dealer": if (p) { room.dealer = id; delete room.out[id]; delete room.st[id]; room.note = "เปลี่ยนเจ้ามือเป็น " + p.name + " แล้ว"; } break;
+    case "dealer": if (p) { room.dealer = id; delete room.out[id]; delete room.st[id]; delete room.locked[id]; room.note = "เปลี่ยนเจ้ามือเป็น " + p.name + " แล้ว"; } break;
     case "game": room.game = a.g === "poker" ? "poker" : "pok"; room.note = ""; break;
     case "pk": if (p) room.pk[id] = int(a.v, 0, 1e6); break;
     case "pw": if (p) room.pw[id] = !!a.on; room.note = ""; break;
@@ -44,7 +59,7 @@ function apply(room, a) {
     case "remove":
       if (p) {
         room.people = room.people.filter(x => x.id !== id);
-        for (const k of ["bets", "out", "st", "pk", "pw"]) delete room[k][id];
+        for (const k of ["bets", "out", "st", "pk", "pw", "locked"]) delete room[k][id];
         if (room.dealer === id) room.dealer = room.people.length ? room.people[0].id : null;
         room.last = null; room.note = p.name + " ออกจากวงแล้ว";
       } break;
@@ -74,7 +89,7 @@ function apply(room, a) {
         }
         dl.chips += dd; dl.net += dd; room.round++; room.last = { d, dealer: dd, dealerId: dl.id };
         room.log.unshift("รอบ " + room.round + " | เจ้ามือ " + dl.name + " " + (dd === 0 ? "เท่าทุน" : signed(dd)) + " | " + parts.join(", "));
-        room.out = {}; room.st = {}; room.note = "บันทึกรอบที่ " + room.round + " แล้ว ใส่ผลรอบต่อไปได้เลย";
+        room.out = {}; room.st = {}; room.locked = {}; room.note = "บันทึกรอบที่ " + room.round + " แล้ว ใส่ผลรอบต่อไปได้เลย";
       }
       room.log = room.log.slice(0, 40); break;
     }
