@@ -128,7 +128,9 @@ function apply(room, a) {
         }
         dl.chips += dd; dl.net += dd; room.round++; room.last = { d, dealer: dd, dealerId: dl.id };
         room.log.unshift("รอบ " + room.round + " | เจ้ามือ " + dl.name + " " + (dd === 0 ? "เท่าทุน" : signed(dd)) + " | " + parts.join(", "));
-        room.out = {}; room.st = {}; room.locked = {}; room.note = "บันทึกรอบที่ " + room.round + " แล้ว ใส่ผลรอบต่อไปได้เลย";
+        // ปลดล็อกเฉพาะคนที่คิดยอดในรอบนี้ คนที่ยืนยันเดิมพันแล้วแต่ยังไม่มีผล ยังล็อกอยู่จนกว่าจะถูกบันทึก
+        for (const x of ins) { delete room.out[x.id]; delete room.st[x.id]; delete room.locked[x.id]; }
+        room.note = "บันทึกรอบที่ " + room.round + " แล้ว ใส่ผลรอบต่อไปได้เลย";
       }
       room.log = room.log.slice(0, 40); break;
     }
