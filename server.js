@@ -18,7 +18,7 @@ const keyOf = n => String(n || "").trim().toLowerCase().slice(0, 30);
 const int = (v, lo, hi) => { v = Math.floor(Number(v)); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0; };
 const baht = n => (n < 0 ? "-" : "") + "฿" + Math.abs(n).toLocaleString("en-US");
 const signed = n => (n > 0 ? "+" : "") + baht(n);
-function newRoom(name) { return { name, people: [], dealer: null, nid: 1, game: "pok", bets: {}, locked: {}, out: {}, st: {}, pk: {}, pw: {}, round: 0, log: [], last: null, note: "", t: Date.now(), rid: Date.now(), v: 0 }; }
+function newRoom(name) { return { name, people: [], dealer: null, nid: 1, game: "pok", bets: {}, locked: {}, hands: {}, out: {}, st: {}, pk: {}, pw: {}, round: 0, log: [], last: null, note: "", t: Date.now(), rid: Date.now(), v: 0 }; }
 
 // กู้ห้องจากข้อมูลล่าสุดที่หน้าจอผู้เล่นถืออยู่ (ใช้หลังเซิร์ฟเวอร์รีสตาร์ตหรืออัปเดต) รับเฉพาะรูปแบบที่ถูกต้อง
 function restoreRoom(name, s) {
@@ -30,7 +30,8 @@ function restoreRoom(name, s) {
   r.nid = Math.max(int(s.nid, 1, 1e6), ...r.people.map(p => p.id + 1), 1);
   r.dealer = has(Number(s.dealer)) ? Number(s.dealer) : (r.people[0] ? r.people[0].id : null);
   r.game = s.game === "poker" ? "poker" : "pok"; r.round = int(s.round, 0, 1e6);
-  const map = (m, f) => { const o = {}; for (const k in (m || {})) if (has(Number(k))) { const v = f(m[k]); if (v !== undefined) o[k] = v; } return o; };
+  const map = (m, f) => { const o = {}; for (const k in (m || {})) if (/^\d+(_[2-5])?$/.test(k) && has(parseInt(k))) { const v = f(m[k]); if (v !== undefined) o[k] = v; } return o; };
+  r.hands = map(s.hands, v => int(v, 1, 5));
   r.bets = map(s.bets, v => int(v, 0, 1e6)); r.pk = map(s.pk, v => int(v, 0, 1e6));
   r.locked = map(s.locked, v => v ? true : undefined); r.pw = map(s.pw, v => v ? true : undefined);
   r.out = map(s.out, v => ["w", "l", "t"].includes(v) ? v : undefined); r.st = map(s.st, v => int(v, 0, ST.length - 1));
@@ -63,7 +64,7 @@ function doReset(room, dealerId, why) {
     room.settles = [room.settle].concat(room.settles || []).slice(0, 8);
   }
   for (const x of room.people) { x.chips = 0; x.net = 0; x.buyin = 0; }
-  room.bets = {}; room.out = {}; room.st = {}; room.locked = {}; room.pk = {}; room.pw = {}; room.round = 0; room.last = null;
+  room.bets = {}; room.out = {}; room.st = {}; room.locked = {}; room.hands = {}; room.pk = {}; room.pw = {}; room.round = 0; room.last = null;
   if (room.people.some(x => x.id === dealerId)) room.dealer = dealerId;
   const d = room.people.find(x => x.id === room.dealer);
   room.log.unshift(why + " รีเซ็ตยอด | " + (lines.length ? lines.join(", ") : "ไม่มียอดค้าง")); room.log = room.log.slice(0, 40);
@@ -71,7 +72,12 @@ function doReset(room, dealerId, why) {
 }
 
 function apply(room, a) {
-  room.locked = room.locked || {};
+  room.locked = room.locked || {}; room.hands = room.hands || {};
+  // "ขา": คนหนึ่งลงได้หลายขา ขาแรกใช้คีย์เป็นเลขคน ขาถัดไปเป็น "เลขคน_เลขขา" (สูงสุด 5 ขา) เงินเข้าออกที่คนเดียวกัน
+  const hk = a.k != null ? String(a.k) : String(a.id), hOwner = /^\d+(_[2-5])?$/.test(hk) ? room.people.find(x => x.id === parseInt(hk)) : null;
+  const hNo = hk.indexOf("_") > 0 ? parseInt(hk.split("_")[1]) : 1;
+  const hOk = !!hOwner && hNo <= (room.hands[hOwner.id] || 1);
+  const hName = hOk ? hOwner.name + (hNo > 1 || (room.hands[hOwner.id] || 1) > 1 ? " ขา " + hNo : "") : "";
   const id = Number(a.id), P = i => room.people.find(p => p.id === i), p = P(id);
   const players = () => room.people.filter(x => x.id !== room.dealer);
   const delta = i => { const o = room.out[i], b = room.bets[i] || 0, m = ST[room.st[i] || 0][1]; return o === "w" ? b * m : o === "l" ? -b * m : 0; };
@@ -85,27 +91,38 @@ function apply(room, a) {
       room.note = name + " เข้าร่วมวงแล้ว"; return { ok: true, id: np.id };
     }
     case "bet":
-      if (p && room.locked[id]) return { error: p.name + " ยืนยันเดิมพันแล้ว เปลี่ยนไม่ได้จนกว่าจะจบรอบ" };
-      if (p) room.bets[id] = int(a.v, 0, 1e6); break;
+      if (hOk && room.locked[hk]) return { error: hName + " ยืนยันเดิมพันแล้ว เปลี่ยนไม่ได้จนกว่าจะจบรอบ" };
+      if (hOk) room.bets[hk] = int(a.v, 0, 1e6); break;
     case "betadd":
-      if (p && room.locked[id]) return { error: p.name + " ยืนยันเดิมพันแล้ว เปลี่ยนไม่ได้จนกว่าจะจบรอบ" };
-      if (p) room.bets[id] = int((room.bets[id] || 0) + int(a.d, -1e6, 1e6), 0, 1e6); break;
+      if (hOk && room.locked[hk]) return { error: hName + " ยืนยันเดิมพันแล้ว เปลี่ยนไม่ได้จนกว่าจะจบรอบ" };
+      if (hOk) room.bets[hk] = int((room.bets[hk] || 0) + int(a.d, -1e6, 1e6), 0, 1e6); break;
     case "pkadd": if (p) room.pk[id] = int((room.pk[id] || 0) + int(a.d, -1e6, 1e6), 0, 1e6); break;
     case "lock":
-      if (!p) break;
-      if (a.v !== undefined && a.v !== null && a.v !== "" && !room.locked[id]) room.bets[id] = int(a.v, 0, 1e6);
-      if (!(room.bets[id] >= 1)) return { error: p.name + " ยังไม่ได้ใส่เดิมพัน (ขั้นต่ำ ฿1)" };
-      room.locked[id] = true; room.note = p.name + " ลงเดิมพัน " + baht(room.bets[id]) + " แล้ว"; break;
+      if (!hOk) break;
+      if (a.v !== undefined && a.v !== null && a.v !== "" && !room.locked[hk]) room.bets[hk] = int(a.v, 0, 1e6);
+      if (!(room.bets[hk] >= 1)) return { error: hName + " ยังไม่ได้ใส่เดิมพัน (ขั้นต่ำ ฿1)" };
+      room.locked[hk] = true; room.note = hName + " ลงเดิมพัน " + baht(room.bets[hk]) + " แล้ว"; break;
     case "out":
-      if (p && a.o && !room.locked[id]) return { error: p.name + " ต้องยืนยันเดิมพันก่อนใส่ผล" };
-      if (p) room.out[id] = ["w", "l", "t"].includes(a.o) ? a.o : null; room.note = ""; break;
+      if (hOk && a.o && !room.locked[hk]) return { error: hName + " ต้องยืนยันเดิมพันก่อนใส่ผล" };
+      if (hOk) room.out[hk] = ["w", "l", "t"].includes(a.o) ? a.o : null; room.note = ""; break;
+    case "addhand":
+      if (!p || id === room.dealer) break;
+      if ((room.hands[id] || 1) >= 5) return { error: "เพิ่มได้สูงสุด 5 ขาต่อคน" };
+      room.hands[id] = (room.hands[id] || 1) + 1; room.note = p.name + " เพิ่มขาที่ " + room.hands[id]; break;
+    case "delhand": {
+      if (!p) break; const n = room.hands[id] || 1, k = id + "_" + n;
+      if (n < 2) break;
+      if (room.locked[k]) return { error: p.name + " ขา " + n + " ยืนยันเดิมพันแล้ว ลบไม่ได้จนกว่าจะจบรอบ" };
+      for (const m of ["bets", "out", "st", "locked"]) delete room[m][k];
+      room.hands[id] = n - 1; room.note = p.name + " ลบขาที่ " + n; break;
+    }
     case "topup": {
       if (!p) break; const v = int(a.v, 0, 1e6);
       if (v < 1) return { error: "ใส่จำนวนเงินที่จะเพิ่มทุนก่อน" };
       p.chips += v; p.buyin = (p.buyin || 0) + v;
       room.note = p.name + " เพิ่มทุน +" + baht(v); room.log.unshift(p.name + " เพิ่มทุน +" + baht(v)); room.log = room.log.slice(0, 40); break;
     }
-    case "st": if (p) room.st[id] = int(a.i, 0, ST.length - 1); break;
+    case "st": if (hOk) room.st[hk] = int(a.i, 0, ST.length - 1); break;
     case "dealer": if (p && id !== room.dealer) doReset(room, id, "เปลี่ยนเจ้ามือเป็น " + p.name); break; // เปลี่ยนเจ้ามือ = สรุปยอดแล้วรีเซ็ตทุกคน
     case "game": room.game = a.g === "poker" ? "poker" : "pok"; room.note = ""; break;
     case "pk": if (p) room.pk[id] = int(a.v, 0, 1e6); break;
@@ -115,7 +132,8 @@ function apply(room, a) {
     case "remove":
       if (p) {
         room.people = room.people.filter(x => x.id !== id);
-        for (const k of ["bets", "out", "st", "pk", "pw", "locked"]) delete room[k][id];
+        for (const m of ["bets", "out", "st", "pk", "pw", "locked"]) for (const k of Object.keys(room[m])) if (parseInt(k) === id) delete room[m][k];
+        delete room.hands[id];
         if (room.dealer === id) room.dealer = room.people.length ? room.people[0].id : null;
         room.last = null; room.note = p.name + " ออกจากวงแล้ว";
       } break;
@@ -135,18 +153,20 @@ function apply(room, a) {
         room.pk = {}; room.pw = {}; room.note = "บันทึกตาที่ " + room.round + " แล้ว กอง " + baht(pot) + " ให้ " + win.map(x => x.name).join(", ");
       } else {
         const dl = P(room.dealer); if (!dl) return { error: "ยังไม่มีเจ้ามือ" };
-        const ins = players().filter(x => room.out[x.id]);
+        // คิดยอดทุกขาที่ใส่ผลแล้ว (หลายขาของคนเดียวกันรวมเข้ากระเป๋าเดียว)
+        const ins = Object.keys(room.out).filter(k => room.out[k] && /^\d+(_[2-5])?$/.test(k) && P(parseInt(k)) && parseInt(k) !== room.dealer);
         if (!ins.length) return { error: "เลือกผล ชนะ แพ้ หรือเจ๊า ให้อย่างน้อย 1 คนก่อน" };
-        for (const x of ins) if (room.out[x.id] !== "t" && !(room.bets[x.id] >= 1)) return { error: x.name + " ยังไม่ได้ใส่เดิมพัน (ขั้นต่ำ ฿1)" };
+        const label = k => P(parseInt(k)).name + (k.indexOf("_") > 0 ? " ขา " + k.split("_")[1] : ((room.hands[parseInt(k)] || 1) > 1 ? " ขา 1" : ""));
+        for (const k of ins) if (room.out[k] !== "t" && !(room.bets[k] >= 1)) return { error: label(k) + " ยังไม่ได้ใส่เดิมพัน (ขั้นต่ำ ฿1)" };
         const d = {}, parts = []; let dd = 0;
-        for (const x of ins) {
-          const amt = delta(x.id), s = ST[room.st[x.id] || 0]; d[x.id] = amt; x.chips += amt; x.net += amt; dd -= amt;
-          parts.push(x.name + " " + (room.out[x.id] === "t" ? "เจ๊า" : signed(amt) + (s[1] > 1 ? " (" + s[0] + ")" : "")));
+        for (const k of ins) {
+          const x = P(parseInt(k)), amt = delta(k), s = ST[room.st[k] || 0]; d[x.id] = (d[x.id] || 0) + amt; x.chips += amt; x.net += amt; dd -= amt;
+          parts.push(label(k) + " " + (room.out[k] === "t" ? "เจ๊า" : signed(amt) + (s[1] > 1 ? " (" + s[0] + ")" : "")));
         }
         dl.chips += dd; dl.net += dd; room.round++; room.last = { d, dealer: dd, dealerId: dl.id };
         room.log.unshift("รอบ " + room.round + " | เจ้ามือ " + dl.name + " " + (dd === 0 ? "เท่าทุน" : signed(dd)) + " | " + parts.join(", "));
-        // ปลดล็อกเฉพาะคนที่คิดยอดในรอบนี้ คนที่ยืนยันเดิมพันแล้วแต่ยังไม่มีผล ยังล็อกอยู่จนกว่าจะถูกบันทึก
-        for (const x of ins) { delete room.out[x.id]; delete room.st[x.id]; delete room.locked[x.id]; }
+        // ปลดล็อกเฉพาะขาที่คิดยอดในรอบนี้ ขาที่ยืนยันเดิมพันแล้วแต่ยังไม่มีผล ยังล็อกอยู่จนกว่าจะถูกบันทึก
+        for (const k of ins) { delete room.out[k]; delete room.st[k]; delete room.locked[k]; }
         room.note = "บันทึกรอบที่ " + room.round + " แล้ว ใส่ผลรอบต่อไปได้เลย";
       }
       room.log = room.log.slice(0, 40); break;
