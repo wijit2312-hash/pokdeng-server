@@ -19,6 +19,19 @@ const baht = n => (n < 0 ? "-" : "") + "฿" + Math.abs(n).toLocaleString("en-US
 const signed = n => (n > 0 ? "+" : "") + baht(n);
 function newRoom(name) { return { name, people: [], dealer: null, nid: 1, game: "pok", bets: {}, locked: {}, out: {}, st: {}, pk: {}, pw: {}, round: 0, log: [], last: null, note: "", t: Date.now() }; }
 
+// ใครต้องจ่ายใคร คิดจากยอดได้-เสียสะสมของแต่ละคน
+function owes(room) {
+  const c = room.people.filter(p => p.net > 0).map(p => ({ id: p.id, n: p.name, a: p.net })).sort((x, y) => y.a - x.a);
+  const d = room.people.filter(p => p.net < 0).map(p => ({ id: p.id, n: p.name, a: -p.net })).sort((x, y) => y.a - x.a);
+  const out = []; let i = 0, j = 0;
+  while (i < d.length && j < c.length) {
+    const m = Math.min(d[i].a, c[j].a);
+    out.push({ fromId: d[i].id, from: d[i].n, toId: c[j].id, to: c[j].n, amt: m });
+    d[i].a -= m; c[j].a -= m; if (!d[i].a) i++; if (!c[j].a) j++;
+  }
+  return out;
+}
+
 function apply(room, a) {
   room.locked = room.locked || {};
   const id = Number(a.id), P = i => room.people.find(p => p.id === i), p = P(id);
@@ -93,6 +106,15 @@ function apply(room, a) {
       }
       room.log = room.log.slice(0, 40); break;
     }
+    case "reset": {
+      const o = owes(room), lines = o.map(x => x.from + " จ่าย " + x.to + " " + baht(x.amt));
+      if (lines.length) room.settle = { lines, rounds: room.round, t: Date.now() };
+      for (const x of room.people) { x.chips = 0; x.net = 0; x.buyin = 0; }
+      room.bets = {}; room.out = {}; room.st = {}; room.locked = {}; room.pk = {}; room.pw = {}; room.round = 0; room.last = null;
+      const nd = P(Number(a.dealer)); if (nd) room.dealer = nd.id;
+      room.log.unshift("จบเกม รีเซ็ตยอด | " + (lines.length ? lines.join(", ") : "ไม่มียอดค้าง")); room.log = room.log.slice(0, 40);
+      room.note = "เริ่มเกมใหม่แล้ว เจ้ามือคือ " + (P(room.dealer) ? P(room.dealer).name : "-"); break;
+    }
     case "undo": {
       const L = room.last; if (!L) return { error: "ไม่มีรอบให้ยกเลิก" };
       for (const k in L.d) { const x = P(Number(k)); if (x) { x.chips -= L.d[k]; x.net -= L.d[k]; } }
@@ -108,7 +130,7 @@ function apply(room, a) {
 function view(k) {
   const r = rooms[k]; if (!r) return null;
   const online = [...new Set([...(conns[k] || [])].map(c => c.pid).filter(Boolean))];
-  return Object.assign({}, r, { online, canUndo: !!r.last, last: undefined });
+  return Object.assign({}, r, { online, canUndo: !!r.last, last: undefined, owes: owes(r) });
 }
 function broadcast(k) {
   const msg = "data: " + JSON.stringify(view(k)) + "\n\n";

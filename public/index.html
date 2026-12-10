@@ -50,6 +50,7 @@ input[type=text],input[type=number],select{background:var(--bg);border:1px solid
 .prev{font-family:var(--display);font-weight:700;min-height:1.5em}
 .joinrow{display:grid;grid-template-columns:1fr 110px;gap:8px}.joinrow button{grid-column:1/-1}
 .mrow{display:grid;grid-template-columns:1fr 110px auto;gap:8px;align-items:center;margin-top:8px}
+.panel ul{padding-left:1.2em;margin:0;display:flex;flex-direction:column;gap:4px}
 .share{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.share input{flex:1 1 180px;width:auto;font-size:.85rem}
 .bar{position:fixed;left:0;right:0;bottom:0;background:linear-gradient(transparent,var(--bg) 30%);padding:20px 16px 16px}
 .bar>div{max-width:528px;margin:0 auto;display:flex;gap:8px}.bar button{flex:1}.bar .side{flex:0 0 auto}
@@ -85,6 +86,10 @@ details ul{padding-left:1.2em;margin:10px 0 0;display:flex;flex-direction:column
 <section id="extras" hidden style="display:flex;flex-direction:column;gap:16px">
   <div class="panel"><h3>ชวนเพื่อนเข้าห้องนี้</h3>
     <div class="share"><input type="text" id="link" readonly aria-label="ลิงก์ห้อง"><button data-act="copy" id="copybtn">คัดลอกลิงก์</button></div></div>
+  <div class="panel" id="endbox"><h3>ใครต้องจ่ายใคร (ยอดตอนนี้)</h3><ul id="owes"></ul>
+    <label class="strow"><span>เจ้ามือเกมถัดไป</span><select id="nextdealer"></select></label>
+    <button data-act="reset" id="resetbtn">จบเกมและรีเซ็ตยอด</button>
+    <div id="lastsettle"></div></div>
   <details id="manage"><summary>จัดการผู้เล่น (แก้ชื่อ แก้ยอด ลบ)</summary><div id="mlist"></div></details>
   <details id="logbox"><summary>ประวัติรอบที่ผ่านมา</summary><ul id="log"></ul></details>
   <details><summary>วิธีใช้</summary><ul>
@@ -92,6 +97,7 @@ details ul{padding-left:1.2em;margin:10px 0 0;display:flex;flex-direction:column
     <li>ป๊อกเด้ง: ใส่เดิมพัน (ขั้นต่ำ ฿1) เลือกผล ชนะ/แพ้/เจ๊า และสถานะไพ่ของฝ่ายชนะ แล้วกดบันทึกรอบ</li>
     <li>ใส่เดิมพันแล้วกด "ยืนยันเดิมพัน" เดิมพันจะล็อก เปลี่ยนไม่ได้จนกว่าจะบันทึกรอบ และต้องยืนยันก่อนจึงใส่ผลได้</li>
     <li>เงินหมดกลางเกมกด "+ เพิ่มทุน" ที่ชื่อคนนั้น ยอดเงินเพิ่มขึ้นโดยไม่นับเป็นได้-เสีย</li>
+    <li>ช่อง "ใครต้องจ่ายใคร" สรุปให้ว่าต้องเก็บเงินจากใครเท่าไหร่ จบเกมแล้วเลือกเจ้ามือคนใหม่ กด "จบเกมและรีเซ็ตยอด" ยอดทุกคนกลับเป็น 0 และสรุปของเกมที่แล้วยังเก็บไว้ให้ดู</li>
     <li>ตัวคูณ: ธรรมดา x1, สองเด้ง x2, สามเด้ง/เรียง/สามเหลือง x3, ตอง/สเตรทฟลัช x5</li>
     <li>โป๊กเกอร์: ใส่เงินที่แต่ละคนลงกอง เลือกคนชนะ (หลายคนได้ถ้าแบ่งกอง) แล้วกดบันทึกตานี้</li>
     <li>ทุกคนในห้องแก้ตัวเลขได้เท่ากัน ตกลงกันในวงว่าใครเป็นคนกดบันทึก</li>
@@ -111,7 +117,7 @@ function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 
 let agreed=lsGet("pk-agreed",false), ids=lsGet("pk-ids",{});
 let roomName=new URLSearchParams(location.search).get("room")||"", roomKey=keyOf(roomName);
-let me=ids[roomKey]||null, R=null, es=null, err="", armed=null, gotState=false, topOpen=null;
+let me=ids[roomKey]||null, R=null, es=null, err="", armed=null, gotState=false, topOpen=null, resetArmed=false;
 const timers={};
 
 async function send(type,extra){
@@ -190,6 +196,12 @@ function render(){
     $("mlist").innerHTML=R.people.map(p=>`<div class="mrow"><input type="text" id="mn${p.id}" data-mn="${p.id}" maxlength="20" value="${esc(p.name)}" aria-label="ชื่อ">
       <input type="number" id="mm${p.id}" data-mm="${p.id}" class="num" inputmode="numeric" step="1" value="${p.chips}" aria-label="ยอดเงินของ ${esc(p.name)}">
       <button data-act="remove" data-id="${p.id}">${armed===p.id?"ยืนยันลบ":"ลบ"}</button></div>`).join("");
+  const ow=R.owes||[];
+  $("owes").innerHTML=ow.length?ow.map(x=>x.toId===me?`<li><strong class="pos">คุณเก็บจาก ${esc(x.from)} ${baht(x.amt)}</strong></li>`:x.fromId===me?`<li><strong class="neg">คุณจ่าย ${esc(x.to)} ${baht(x.amt)}</strong></li>`:`<li>${esc(x.from)} จ่าย ${esc(x.to)} ${baht(x.amt)}</li>`).join(""):'<li class="muted">ยังไม่มียอดค้าง ทุกคนเท่าทุน</li>';
+  const nd=$("nextdealer");if(document.activeElement!==nd){const cur=nd.value&&R.people.some(p=>String(p.id)===nd.value)?nd.value:String(R.dealer);
+    nd.innerHTML=R.people.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join("");nd.value=cur}
+  $("resetbtn").textContent=resetArmed?"กดอีกครั้งเพื่อยืนยัน ยอดทุกคนจะกลับเป็น 0":"จบเกมและรีเซ็ตยอด";
+  $("lastsettle").innerHTML=R.settle?`<h3 style="margin-bottom:8px">ยอดที่ต้องเคลียร์จากเกมที่แล้ว</h3><ul>${R.settle.lines.map(l=>"<li>"+esc(l)+"</li>").join("")}</ul>`:"";
   $("log").innerHTML=R.log.length?R.log.slice(0,20).map(l=>"<li>"+esc(l)+"</li>").join(""):'<li class="muted">ยังไม่มีรอบที่บันทึก</li>';
 }
 
@@ -203,7 +215,7 @@ document.addEventListener("change",e=>{const t=e.target.dataset;
   else if(t.mm)send("money",{id:Number(t.mm),v:e.target.value})});
 document.addEventListener("click",async e=>{
   const b=e.target.closest("[data-act]");if(!b)return;
-  const a=b.dataset.act,id=Number(b.dataset.id);err="";if(a!=="remove")armed=null;
+  const a=b.dataset.act,id=Number(b.dataset.id);err="";if(a!=="remove")armed=null;if(a!=="reset"&&resetArmed){resetArmed=false;if(R)$("resetbtn").textContent="จบเกมและรีเซ็ตยอด"}
   if(a==="agree"){agreed=true;lsSet("pk-agreed",true);render()}
   else if(a==="enter"){
     const rn=$("lroom").value.trim(),nm=$("lname").value.trim();
@@ -216,6 +228,7 @@ document.addEventListener("click",async e=>{
   else if(a==="copy"){try{await navigator.clipboard.writeText($("link").value);b.textContent="คัดลอกแล้ว"}catch(x){$("link").select();b.textContent="กดค้างที่ลิงก์เพื่อคัดลอก"}}
   else if(!R)return;
   else if(a==="tjoin"){const n=$("tjname"),m=$("tjmoney");const j=await send("join",{name:n.value,money:m.value});if(j.ok){const n2=$("tjname"),m2=$("tjmoney");if(n2)n2.value="";if(m2)m2.value=""}}
+  else if(a==="reset"){if(resetArmed){resetArmed=false;await send("reset",{dealer:Number($("nextdealer").value)});$("nextdealer").value=""}else{resetArmed=true;render()}}
   else if(a==="game")send("game",{g:b.dataset.g});
   else if(a==="topopen"){topOpen=topOpen===id?null:id;render();const el=$("tp"+id);if(el)el.focus()}
   else if(a==="topup"){const el=$("tp"+id);const j=await send("topup",{id,v:el?el.value:0});if(j.ok){topOpen=null;render()}}
