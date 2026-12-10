@@ -97,6 +97,7 @@ details ul{padding-left:1.2em;margin:10px 0 0;display:flex;flex-direction:column
     <li>ป๊อกเด้ง: ใส่เดิมพัน (ขั้นต่ำ ฿1) เลือกผล ชนะ/แพ้/เจ๊า และสถานะไพ่ของฝ่ายชนะ แล้วกดบันทึกรอบ</li>
     <li>ใส่เดิมพันแล้วกด "ยืนยันเดิมพัน" เดิมพันจะล็อก เปลี่ยนไม่ได้จนกว่าจะบันทึกรอบ และต้องยืนยันก่อนจึงใส่ผลได้</li>
     <li>เงินหมดกลางเกมกด "+ เพิ่มทุน" ที่ชื่อคนนั้น ยอดเงินเพิ่มขึ้นโดยไม่นับเป็นได้-เสีย</li>
+    <li>เปลี่ยนเจ้ามือเมื่อไหร่ ระบบจะสรุปยอดค้างเก็บไว้ แล้วรีเซ็ตเงินและยอดได้-เสียของทุกคนเป็น 0 ทุกครั้ง</li>
     <li>ช่อง "ใครต้องจ่ายใคร" สรุปให้ว่าต้องเก็บเงินจากใครเท่าไหร่ จบเกมแล้วเลือกเจ้ามือคนใหม่ กด "จบเกมและรีเซ็ตยอด" ยอดทุกคนกลับเป็น 0 และสรุปของเกมที่แล้วยังเก็บไว้ให้ดู</li>
     <li>ตัวคูณ: ธรรมดา x1, สองเด้ง x2, สามเด้ง/เรียง/สามเหลือง x3, ตอง/สเตรทฟลัช x5</li>
     <li>โป๊กเกอร์: ใส่เงินที่แต่ละคนลงกอง เลือกคนชนะ (หลายคนได้ถ้าแบ่งกอง) แล้วกดบันทึกตานี้</li>
@@ -118,7 +119,7 @@ function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 
 let agreed=lsGet("pk-agreed",false), ids=lsGet("pk-ids",{});
 let roomName=new URLSearchParams(location.search).get("room")||"", roomKey=keyOf(roomName);
-let me=ids[roomKey]||null, R=null, es=null, err="", armed=null, gotState=false, topOpen=null, resetArmed=false;
+let me=ids[roomKey]||null, R=null, es=null, err="", armed=null, gotState=false, topOpen=null, resetArmed=false, dealerPick=null;
 const timers={};
 
 let lastMsg=Date.now();
@@ -201,7 +202,9 @@ function renderPok(){const d=person(R.dealer);let dd=0,any=false;for(const p of 
   const parts=[["tabs",tabsHTML()],["status",statusHTML(R.note||("รอบที่ "+(R.round+1)+" ใส่เดิมพันและผลของแต่ละคน"))]];
   if(d)parts.push(["d"+d.id,`<div class="seat dealer${d.id===me?" me":""}"><div class="who">${nameHTML(d,"เจ้ามือ")}${moneyHTML(d)}</div>
   <div class="who">${topBtn(d)}</div>${topHTML(d)}
-  <label class="strow"><span>เปลี่ยนเจ้ามือ</span><select id="dealer-pick" data-dealer="1">${R.people.map(p=>`<option value="${p.id}" ${p.id===R.dealer?"selected":""}>${esc(p.name)}</option>`).join("")}</select></label>
+  <label class="strow"><span>เปลี่ยนเจ้ามือ</span><select id="dealer-pick" data-dealer="1">${R.people.map(p=>`<option value="${p.id}" ${p.id===(dealerPick||R.dealer)?"selected":""}>${esc(p.name)}</option>`).join("")}</select></label>
+  ${dealerPick&&person(dealerPick)?`<p class="muted" style="margin:0">เปลี่ยนเจ้ามือเป็น ${esc(person(dealerPick).name)} จะสรุปยอดค้างเก็บไว้ แล้วรีเซ็ตเงินและยอดได้-เสียของทุกคนเป็น 0</p>
+  <div class="seg tabs"><button class="primary" data-act="dealerok">ยืนยันเปลี่ยนและรีเซ็ต</button><button data-act="dealerno">ยกเลิก</button></div>`:""}
   <div class="prev num muted">${any?"รอบนี้ "+(dd===0?"เท่าทุน":signed(dd)):""}</div></div>`]);
   for(const p of players())parts.push(["p"+p.id,pokSeat(p)]);
   if(!players().length)parts.push(["empty",'<p class="muted" style="text-align:center;margin:0">ยังไม่มีผู้เล่นคนอื่น ส่งลิงก์ห้องให้เพื่อนได้เลย</p>']);
@@ -262,7 +265,8 @@ function render(){
   const nd=$("nextdealer");if(document.activeElement!==nd){const cur=nd.value&&R.people.some(p=>String(p.id)===nd.value)?nd.value:String(R.dealer);
     nd.innerHTML=R.people.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join("");nd.value=cur}
   $("resetbtn").textContent=resetArmed?"กดอีกครั้งเพื่อยืนยัน ยอดทุกคนจะกลับเป็น 0":"จบเกมและรีเซ็ตยอด";
-  $("lastsettle").innerHTML=R.settle?`<h3 style="margin-bottom:8px">ยอดที่ต้องเคลียร์จากเกมที่แล้ว</h3><ul>${R.settle.lines.map(l=>"<li>"+esc(l)+"</li>").join("")}</ul>`:"";
+  const sl=R.settles&&R.settles.length?R.settles:(R.settle?[R.settle]:[]);
+  $("lastsettle").innerHTML=sl.length?`<h3 style="margin-bottom:8px">ยอดค้างจากรอบเจ้ามือก่อนหน้า (ล่าสุดอยู่บน)</h3>`+sl.map(x=>`<p class="muted" style="margin:8px 0 4px">${esc(new Date(x.t).toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit"}))}${x.why?" · "+esc(x.why):""}</p><ul>${x.lines.map(l=>"<li>"+esc(l)+"</li>").join("")}</ul>`).join(""):"";
   $("log").innerHTML=R.log.length?R.log.slice(0,20).map(l=>"<li>"+esc(l)+"</li>").join(""):'<li class="muted">ยังไม่มีรอบที่บันทึก</li>';
 }
 
@@ -271,7 +275,7 @@ document.addEventListener("input",e=>{const t=e.target.dataset;
   else if(t.pk){const id=Number(t.pk);draft.k[id]=e.target.value;later("k"+id,()=>flushDraft("k",id))}});
 document.addEventListener("change",e=>{const t=e.target.dataset;
   if(t.st)send("st",{id:Number(t.st),i:e.target.value});
-  else if(t.dealer)send("dealer",{id:Number(e.target.value)});
+  else if(t.dealer){const v=Number(e.target.value);dealerPick=R&&v!==R.dealer?v:null;render()}
   else if(t.mn)send("rename",{id:Number(t.mn),name:e.target.value});
   else if(t.mm)send("money",{id:Number(t.mm),v:e.target.value})});
 document.addEventListener("click",async e=>{
@@ -290,6 +294,8 @@ document.addEventListener("click",async e=>{
   else if(!R)return;
   else if(a==="tjoin"){const n=$("tjname"),m=$("tjmoney");const j=await send("join",{name:n.value,money:m.value});if(j.ok){const n2=$("tjname"),m2=$("tjmoney");if(n2)n2.value="";if(m2)m2.value=""}}
   else if(a==="reset"){if(resetArmed){resetArmed=false;await send("reset",{dealer:Number($("nextdealer").value)});$("nextdealer").value=""}else{resetArmed=true;render()}}
+  else if(a==="dealerok"){const d=dealerPick;dealerPick=null;if(d)send("dealer",{id:d})}
+  else if(a==="dealerno"){dealerPick=null;render()}
   else if(a==="game")send("game",{g:b.dataset.g});
   else if(a==="topopen"){topOpen=topOpen===id?null:id;render();const el=$("tp"+id);if(el)el.focus()}
   else if(a==="topup"){const el=$("tp"+id);const j=await send("topup",{id,v:el?el.value:0});if(j.ok){topOpen=null;render()}}

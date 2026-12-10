@@ -35,7 +35,9 @@ function restoreRoom(name, s) {
   r.locked = map(s.locked, v => v ? true : undefined); r.pw = map(s.pw, v => v ? true : undefined);
   r.out = map(s.out, v => ["w", "l", "t"].includes(v) ? v : undefined); r.st = map(s.st, v => int(v, 0, ST.length - 1));
   r.log = (Array.isArray(s.log) ? s.log : []).slice(0, 40).map(l => str(l, 400));
-  if (s.settle && Array.isArray(s.settle.lines)) r.settle = { lines: s.settle.lines.slice(0, 40).map(l => str(l, 120)), rounds: int(s.settle.rounds, 0, 1e6), t: int(s.settle.t, 0, 1e15) };
+  const cleanSettle = x => (x && Array.isArray(x.lines)) ? { lines: x.lines.slice(0, 40).map(l => str(l, 120)), rounds: int(x.rounds, 0, 1e6), t: int(x.t, 0, 1e15), why: str(x.why, 60) } : null;
+  if (cleanSettle(s.settle)) r.settle = cleanSettle(s.settle);
+  r.settles = (Array.isArray(s.settles) ? s.settles : (r.settle ? [r.settle] : [])).slice(0, 8).map(cleanSettle).filter(Boolean);
   r.note = "กู้ข้อมูลห้องกลับมาแล้วหลังเซิร์ฟเวอร์รีสตาร์ต";
   return r;
 }
@@ -51,6 +53,21 @@ function owes(room) {
     d[i].a -= m; c[j].a -= m; if (!d[i].a) i++; if (!c[j].a) j++;
   }
   return out;
+}
+
+// สรุปว่าใครต้องจ่ายใคร เก็บไว้ในประวัติ แล้วล้างยอดเงินและยอดได้-เสียของทุกคนเป็น 0
+function doReset(room, dealerId, why) {
+  const lines = owes(room).map(x => x.from + " จ่าย " + x.to + " " + baht(x.amt));
+  if (lines.length) {
+    room.settle = { lines, rounds: room.round, t: Date.now(), why };
+    room.settles = [room.settle].concat(room.settles || []).slice(0, 8);
+  }
+  for (const x of room.people) { x.chips = 0; x.net = 0; x.buyin = 0; }
+  room.bets = {}; room.out = {}; room.st = {}; room.locked = {}; room.pk = {}; room.pw = {}; room.round = 0; room.last = null;
+  if (room.people.some(x => x.id === dealerId)) room.dealer = dealerId;
+  const d = room.people.find(x => x.id === room.dealer);
+  room.log.unshift(why + " รีเซ็ตยอด | " + (lines.length ? lines.join(", ") : "ไม่มียอดค้าง")); room.log = room.log.slice(0, 40);
+  room.note = why + " รีเซ็ตยอดทุกคนแล้ว เจ้ามือคือ " + (d ? d.name : "-");
 }
 
 function apply(room, a) {
@@ -89,7 +106,7 @@ function apply(room, a) {
       room.note = p.name + " เพิ่มทุน +" + baht(v); room.log.unshift(p.name + " เพิ่มทุน +" + baht(v)); room.log = room.log.slice(0, 40); break;
     }
     case "st": if (p) room.st[id] = int(a.i, 0, ST.length - 1); break;
-    case "dealer": if (p) { room.dealer = id; delete room.out[id]; delete room.st[id]; delete room.locked[id]; room.note = "เปลี่ยนเจ้ามือเป็น " + p.name + " แล้ว"; } break;
+    case "dealer": if (p && id !== room.dealer) doReset(room, id, "เปลี่ยนเจ้ามือเป็น " + p.name); break; // เปลี่ยนเจ้ามือ = สรุปยอดแล้วรีเซ็ตทุกคน
     case "game": room.game = a.g === "poker" ? "poker" : "pok"; room.note = ""; break;
     case "pk": if (p) room.pk[id] = int(a.v, 0, 1e6); break;
     case "pw": if (p) room.pw[id] = !!a.on; room.note = ""; break;
@@ -134,15 +151,7 @@ function apply(room, a) {
       }
       room.log = room.log.slice(0, 40); break;
     }
-    case "reset": {
-      const o = owes(room), lines = o.map(x => x.from + " จ่าย " + x.to + " " + baht(x.amt));
-      if (lines.length) room.settle = { lines, rounds: room.round, t: Date.now() };
-      for (const x of room.people) { x.chips = 0; x.net = 0; x.buyin = 0; }
-      room.bets = {}; room.out = {}; room.st = {}; room.locked = {}; room.pk = {}; room.pw = {}; room.round = 0; room.last = null;
-      const nd = P(Number(a.dealer)); if (nd) room.dealer = nd.id;
-      room.log.unshift("จบเกม รีเซ็ตยอด | " + (lines.length ? lines.join(", ") : "ไม่มียอดค้าง")); room.log = room.log.slice(0, 40);
-      room.note = "เริ่มเกมใหม่แล้ว เจ้ามือคือ " + (P(room.dealer) ? P(room.dealer).name : "-"); break;
-    }
+    case "reset": doReset(room, P(Number(a.dealer)) ? Number(a.dealer) : room.dealer, "จบเกม"); break;
     case "undo": {
       const L = room.last; if (!L) return { error: "ไม่มีรอบให้ยกเลิก" };
       for (const k in L.d) { const x = P(Number(k)); if (x) { x.chips -= L.d[k]; x.net -= L.d[k]; } }
