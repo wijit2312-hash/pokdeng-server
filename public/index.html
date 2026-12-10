@@ -155,6 +155,7 @@ function connect(){
   es.onerror=()=>{$("conn").textContent="กำลังเชื่อมต่อใหม่";$("conn").className="tag off"};
   es.onmessage=e=>{lastMsg=Date.now();applyState(JSON.parse(e.data));render()};
   es.addEventListener("ping",()=>{lastMsg=Date.now()});
+  es.addEventListener("gone",()=>{lastMsg=Date.now();applyState(null);render()});
 }
 // ถ้าเงียบเกิน 40 วินาที หรือกลับมาเปิดหน้าจอ ให้ต่อใหม่เองโดยไม่ต้องรีเฟรช
 setInterval(()=>{if(es&&roomKey&&me&&Date.now()-lastMsg>40000)connect()},10000);

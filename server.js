@@ -158,7 +158,8 @@ function view(k) {
   return Object.assign({}, r, { online, canUndo: !!r.last, last: undefined, owes: owes(r) });
 }
 function broadcast(k) {
-  const msg = "data: " + JSON.stringify(view(k)) + "\n\n";
+  // ห้องหาย (เช่นหลังรีสตาร์ต): ส่งสัญญาณ gone ให้หน้าจอรุ่นใหม่กู้ห้องเอง หน้าจอรุ่นเก่าจะคงข้อมูลเดิมไว้
+  const msg = rooms[k] ? "data: " + JSON.stringify(view(k)) + "\n\n" : "event: gone\ndata: 1\n\n";
   for (const c of conns[k] || []) c.res.write(msg);
 }
 function json(res, code, obj) { res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }); res.end(JSON.stringify(obj)); }
