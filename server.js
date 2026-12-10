@@ -1,0 +1,145 @@
+// เซิร์ฟเวอร์โต๊ะจดยอดป๊อกเด้ง/โป๊กเกอร์ แบบหลายคนเห็นพร้อมกัน
+// ไม่ใช้แพ็กเกจภายนอก: รันด้วย `node server.js` ได้เลย (Node 18 ขึ้นไป)
+"use strict";
+const http = require("http"), fs = require("fs"), path = require("path");
+const PORT = process.env.PORT || 3000;
+const MAXP = 9, MAXROOMS = 200, MAXBODY = 4096;
+const DATA = process.env.DATA_FILE || path.join(__dirname, "data.json");
+const ST = [["ธรรมดา", 1], ["สองเด้ง", 2], ["สามเด้ง", 3], ["เรียง", 3], ["สามเหลือง", 3], ["ตอง", 5], ["สเตรทฟลัช", 5]];
+
+let rooms = {};
+try { rooms = JSON.parse(fs.readFileSync(DATA, "utf8")) || {}; } catch (e) { rooms = {}; }
+const conns = {}; // roomKey -> Set<{res,pid}>
+let saveT = null;
+function persist() { clearTimeout(saveT); saveT = setTimeout(() => fs.writeFile(DATA, JSON.stringify(rooms), () => {}), 1000); }
+
+const keyOf = n => String(n || "").trim().toLowerCase().slice(0, 30);
+const int = (v, lo, hi) => { v = Math.floor(Number(v)); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0; };
+const baht = n => (n < 0 ? "-" : "") + "฿" + Math.abs(n).toLocaleString("en-US");
+const signed = n => (n > 0 ? "+" : "") + baht(n);
+function newRoom(name) { return { name, people: [], dealer: null, nid: 1, game: "pok", bets: {}, out: {}, st: {}, pk: {}, pw: {}, round: 0, log: [], last: null, note: "", t: Date.now() }; }
+
+function apply(room, a) {
+  const id = Number(a.id), P = i => room.people.find(p => p.id === i), p = P(id);
+  const players = () => room.people.filter(x => x.id !== room.dealer);
+  const delta = i => { const o = room.out[i], b = room.bets[i] || 0, m = ST[room.st[i] || 0][1]; return o === "w" ? b * m : o === "l" ? -b * m : 0; };
+  switch (a.type) {
+    case "join": {
+      const name = String(a.name || "").trim().slice(0, 20);
+      if (!name) return { error: "พิมพ์ชื่อของคุณก่อน" };
+      if (room.people.length >= MAXP) return { error: "วงเต็มแล้ว (สูงสุด " + MAXP + " คน)" };
+      const np = { id: room.nid++, name, chips: int(a.money, -1e9, 1e9), net: 0 };
+      room.people.push(np); if (room.dealer == null) room.dealer = np.id;
+      room.note = name + " เข้าร่วมวงแล้ว"; return { ok: true, id: np.id };
+    }
+    case "bet": if (p) room.bets[id] = int(a.v, 0, 1e6); break;
+    case "out": if (p) room.out[id] = ["w", "l", "t"].includes(a.o) ? a.o : null; room.note = ""; break;
+    case "st": if (p) room.st[id] = int(a.i, 0, ST.length - 1); break;
+    case "dealer": if (p) { room.dealer = id; delete room.out[id]; delete room.st[id]; room.note = "เปลี่ยนเจ้ามือเป็น " + p.name + " แล้ว"; } break;
+    case "game": room.game = a.g === "poker" ? "poker" : "pok"; room.note = ""; break;
+    case "pk": if (p) room.pk[id] = int(a.v, 0, 1e6); break;
+    case "pw": if (p) room.pw[id] = !!a.on; room.note = ""; break;
+    case "rename": { const n = String(a.name || "").trim().slice(0, 20); if (p && n) p.name = n; break; }
+    case "money": if (p) p.chips = int(a.v, -1e9, 1e9); break;
+    case "remove":
+      if (p) {
+        room.people = room.people.filter(x => x.id !== id);
+        for (const k of ["bets", "out", "st", "pk", "pw"]) delete room[k][id];
+        if (room.dealer === id) room.dealer = room.people.length ? room.people[0].id : null;
+        room.last = null; room.note = p.name + " ออกจากวงแล้ว";
+      } break;
+    case "save": {
+      if (room.game === "poker") {
+        const pot = room.people.reduce((s, x) => s + (room.pk[x.id] || 0), 0), win = room.people.filter(x => room.pw[x.id]);
+        if (pot < 1) return { error: "ยังไม่มีเงินในกองกลาง ใส่เงินที่แต่ละคนลงก่อน" };
+        if (!win.length) return { error: "เลือกคนชนะอย่างน้อย 1 คน" };
+        const share = Math.floor(pot / win.length), rem = pot - share * win.length, d = {}, parts = [];
+        for (const x of room.people) {
+          const put = room.pk[x.id] || 0; let amt = -put;
+          if (room.pw[x.id]) { amt += share; if (x === win[0]) amt += rem; }
+          if (put || room.pw[x.id]) { d[x.id] = amt; x.chips += amt; x.net += amt; parts.push(x.name + " " + (amt === 0 ? "เท่าทุน" : signed(amt))); }
+        }
+        room.round++; room.last = { d, dealer: 0, dealerId: null };
+        room.log.unshift("ตา " + room.round + " โป๊กเกอร์ | กอง " + baht(pot) + " | " + parts.join(", "));
+        room.pk = {}; room.pw = {}; room.note = "บันทึกตาที่ " + room.round + " แล้ว กอง " + baht(pot) + " ให้ " + win.map(x => x.name).join(", ");
+      } else {
+        const dl = P(room.dealer); if (!dl) return { error: "ยังไม่มีเจ้ามือ" };
+        const ins = players().filter(x => room.out[x.id]);
+        if (!ins.length) return { error: "เลือกผล ชนะ แพ้ หรือเจ๊า ให้อย่างน้อย 1 คนก่อน" };
+        for (const x of ins) if (room.out[x.id] !== "t" && !(room.bets[x.id] >= 1)) return { error: x.name + " ยังไม่ได้ใส่เดิมพัน (ขั้นต่ำ ฿1)" };
+        const d = {}, parts = []; let dd = 0;
+        for (const x of ins) {
+          const amt = delta(x.id), s = ST[room.st[x.id] || 0]; d[x.id] = amt; x.chips += amt; x.net += amt; dd -= amt;
+          parts.push(x.name + " " + (room.out[x.id] === "t" ? "เจ๊า" : signed(amt) + (s[1] > 1 ? " (" + s[0] + ")" : "")));
+        }
+        dl.chips += dd; dl.net += dd; room.round++; room.last = { d, dealer: dd, dealerId: dl.id };
+        room.log.unshift("รอบ " + room.round + " | เจ้ามือ " + dl.name + " " + (dd === 0 ? "เท่าทุน" : signed(dd)) + " | " + parts.join(", "));
+        room.out = {}; room.st = {}; room.note = "บันทึกรอบที่ " + room.round + " แล้ว ใส่ผลรอบต่อไปได้เลย";
+      }
+      room.log = room.log.slice(0, 40); break;
+    }
+    case "undo": {
+      const L = room.last; if (!L) return { error: "ไม่มีรอบให้ยกเลิก" };
+      for (const k in L.d) { const x = P(Number(k)); if (x) { x.chips -= L.d[k]; x.net -= L.d[k]; } }
+      const dl = P(L.dealerId); if (dl) { dl.chips -= L.dealer; dl.net -= L.dealer; }
+      room.log.shift(); room.round = Math.max(0, room.round - 1); room.last = null;
+      room.note = "ยกเลิกรอบล่าสุดแล้ว ยอดกลับเป็นเหมือนก่อนบันทึก"; break;
+    }
+    default: return { error: "ไม่รู้จักคำสั่งนี้" };
+  }
+  return { ok: true };
+}
+
+function view(k) {
+  const r = rooms[k]; if (!r) return null;
+  const online = [...new Set([...(conns[k] || [])].map(c => c.pid).filter(Boolean))];
+  return Object.assign({}, r, { online, canUndo: !!r.last, last: undefined });
+}
+function broadcast(k) {
+  const msg = "data: " + JSON.stringify(view(k)) + "\n\n";
+  for (const c of conns[k] || []) c.res.write(msg);
+}
+function json(res, code, obj) { res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }); res.end(JSON.stringify(obj)); }
+
+const server = http.createServer((req, res) => {
+  const u = new URL(req.url, "http://x");
+  if (req.method === "GET" && (u.pathname === "/" || u.pathname === "/index.html")) {
+    fs.readFile(path.join(__dirname, "public", "index.html"), (e, buf) => {
+      if (e) { res.writeHead(500); return res.end("missing public/index.html"); }
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" }); res.end(buf);
+    });
+  } else if (req.method === "GET" && u.pathname === "/healthz") {
+    json(res, 200, { ok: true, rooms: Object.keys(rooms).length });
+  } else if (req.method === "GET" && u.pathname === "/events") {
+    const k = keyOf(u.searchParams.get("room")); if (!k) return json(res, 400, { error: "ไม่มีชื่อห้อง" });
+    res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive", "X-Accel-Buffering": "no" });
+    const c = { res, pid: Number(u.searchParams.get("pid")) || null };
+    (conns[k] = conns[k] || new Set()).add(c);
+    res.write("retry: 2000\n\n"); broadcast(k);
+    req.on("close", () => { conns[k].delete(c); if (!conns[k].size) delete conns[k]; else broadcast(k); });
+  } else if (req.method === "POST" && u.pathname === "/api") {
+    let body = "", dead = false;
+    req.on("data", ch => { body += ch; if (body.length > MAXBODY) { dead = true; json(res, 413, { error: "ข้อมูลยาวเกินไป" }); req.destroy(); } });
+    req.on("end", () => {
+      if (dead) return; let a;
+      try { a = JSON.parse(body); } catch (e) { return json(res, 400, { error: "ข้อมูลไม่ถูกต้อง" }); }
+      const k = keyOf(a && a.room); if (!k) return json(res, 400, { error: "ตั้งชื่อห้องก่อน" });
+      if (!rooms[k]) {
+        if (a.type !== "join") return json(res, 404, { error: "ไม่พบห้องนี้" });
+        if (Object.keys(rooms).length >= MAXROOMS) return json(res, 429, { error: "ห้องเต็มระบบแล้ว ลองใหม่ภายหลัง" });
+        rooms[k] = newRoom(String(a.room).trim().slice(0, 30));
+      }
+      const out = apply(rooms[k], a); rooms[k].t = Date.now();
+      if (out.ok) { persist(); broadcast(k); }
+      json(res, out.ok ? 200 : 400, out);
+    });
+  } else { res.writeHead(404); res.end("not found"); }
+});
+
+setInterval(() => { for (const k in conns) for (const c of conns[k]) c.res.write(": ping\n\n"); }, 25000);
+setInterval(() => { // ลบห้องที่ไม่มีคนใช้เกิน 7 วัน
+  const old = Date.now() - 7 * 864e5; let ch = false;
+  for (const k in rooms) if (rooms[k].t < old && !conns[k]) { delete rooms[k]; ch = true; }
+  if (ch) persist();
+}, 3600e3);
+server.listen(PORT, () => console.log("โต๊ะพร้อมที่ http://localhost:" + PORT));
