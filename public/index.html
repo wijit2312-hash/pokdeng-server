@@ -125,13 +125,15 @@ const timers={};
 
 let lastMsg=Date.now();
 const pend={b:{},k:{}}, draft={b:{},k:{}}, qs={};
-let lastGood=null, restoring=false, reloading=false;
+let lastGood=null, restoring=false, reloading=false, lastType=0;
+document.addEventListener("input",()=>{lastType=Date.now()},true);
 const BUILD="__BUILD__";
 function autoReload(b){ // มีเวอร์ชันใหม่: โหลดหน้าใหม่เองเมื่อไม่มีใครกำลังพิมพ์ ชื่อและยอดอยู่ครบ
   try{if(sessionStorage.getItem("pk-rl")===b)return}catch(e){}
   if(reloading)return;reloading=true;
-  const go=()=>{const ae=document.activeElement;
-    const busy=(ae&&(ae.tagName==="INPUT"||ae.tagName==="SELECT"))||Object.values(pend.b).some(Boolean)||Object.values(pend.k).some(Boolean)||Object.keys(draft.b).length||Object.keys(draft.k).length;
+  const go=()=>{
+    // ถือว่ากำลังพิมพ์เฉพาะเมื่อเพิ่งพิมพ์ใน 4 วินาทีล่าสุด (มือถือบางรุ่นค้างโฟกัสไว้ที่ช่องตัวเลขแม้เลิกพิมพ์แล้ว)
+    const busy=Date.now()-lastType<4000||Object.values(pend.b).some(Boolean)||Object.values(pend.k).some(Boolean)||Object.keys(draft.b).length||Object.keys(draft.k).length;
     if(busy)return setTimeout(go,3000);
     try{sessionStorage.setItem("pk-rl",b)}catch(e){}location.reload()};
   setTimeout(go,1500)}
