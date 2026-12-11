@@ -113,7 +113,8 @@ details ul{padding-left:1.2em;margin:10px 0 0;display:flex;flex-direction:column
     <li>หน้าจอเป็นโต๊ะไพ่ ทุกคนนั่งรอบวง ตัวคุณอยู่ล่างสุด แต่ละคนเห็นปุ่มเดิมพันและผลเฉพาะของตัวเอง</li>
     <li>โต๊ะมี 9 ที่นั่ง แตะที่ว่างเพื่อย้ายมานั่งตรงนั้น กด "ลุกจากโต๊ะ" เพื่อยืนดูโดยไม่เล่น แล้วแตะที่ว่างเพื่อกลับมานั่ง เงินและยอดได้-เสียยังอยู่</li>
     <li>แตะที่นั่งของเพื่อนเพื่อปาของใส่ ทุกจอจะเห็นของลอยไปโดน</li>
-    <li>ปุ่มบันทึกรอบ เปลี่ยนเกม เปลี่ยนเจ้ามือ และจัดการผู้เล่น อยู่ที่จอเจ้ามือ ถ้าเจ้ามือไม่ได้เปิดจออยู่ ทุกคนกดแทนได้ เจ้ามือแตะที่นั่งใครก็ได้เพื่อใส่เดิมพันหรือผลแทน</li>
+    <li>ตั้งเจ้ามือได้ทุกคน: กด "ขอเป็นเจ้ามือ" ในกล่องปุ่มของคุณ หรือแตะที่นั่งเพื่อนแล้วกด "ตั้งเป็นเจ้ามือ" ต้องกดยืนยันอีกครั้ง เพราะยอดทุกคนจะถูกรีเซ็ต</li>
+    <li>ปุ่มบันทึกรอบ เปลี่ยนเกม และจัดการผู้เล่น อยู่ที่จอเจ้ามือ ถ้าเจ้ามือไม่ได้เปิดจออยู่ ทุกคนกดแทนได้ เจ้ามือแตะที่นั่งใครก็ได้เพื่อใส่เดิมพันหรือผลแทน</li>
     <li>ป๊อกเด้ง: ใส่เดิมพัน (ขั้นต่ำ ฿1) เลือกผล ชนะ/แพ้/เจ๊า และสถานะไพ่ของฝ่ายชนะ แล้วกดบันทึกรอบ</li>
     <li>ใส่เดิมพันแล้วกด "ยืนยันเดิมพัน" เดิมพันจะล็อก เปลี่ยนไม่ได้จนกว่าจะบันทึกรอบ และต้องยืนยันก่อนจึงใส่ผลได้</li>
     <li>เงินหมดกลางเกมกด "+ เพิ่มทุน" ที่ชื่อคนนั้น ยอดเงินเพิ่มขึ้นโดยไม่นับเป็นได้-เสีย</li>
@@ -252,6 +253,7 @@ function feltHTML(){const n=R.people.filter(p=>p.seat!=null).length,mine=person(
 function sheetHTML(){const p=throwTo&&person(throwTo);if(!p)return"";
   return `<div class="panel"><div class="who"><h3>ปาใส่ ${esc(p.name)}</h3><button class="mini" data-act="sheetx">ปิด</button></div>
   <div class="items">${Object.keys(ITEMS).map(k=>`<button data-act="throw" data-item="${k}" aria-label="ปา${INAME[k]}">${ITEMS[k]}</button>`).join("")}</div>
+  ${p.id!==R.dealer?`<button data-act="mkdealer" data-id="${p.id}">ตั้ง ${esc(p.name)} เป็นเจ้ามือ</button>`:""}
   ${isHost()?`<button data-act="ctrl" data-id="${p.id}">ใส่เดิมพันและผลแทน ${esc(p.name)}</button>`:""}</div>`}
 // ---- ปุ่มควบคุม: เห็นเฉพาะของตัวเอง ----
 function ctlHTML(){const p=person(ctrl||me);if(!p)return"";const mine=p.id===me,poker=R.game==="poker",isD=p.id===R.dealer&&!poker,ks=handKeys(p),n=ks.length;let body;
@@ -263,7 +265,7 @@ function ctlHTML(){const p=person(ctrl||me);if(!p)return"";const mine=p.id===me,
   else if(isD)body=`<p class="muted" style="margin:0">${mine?"คุณเป็น":esc(p.name)+" เป็น"}เจ้ามือ รอทุกคนวางเดิมพันและใส่ผล แล้วกดบันทึกรอบ</p>`;
   else body=ks.map((k,i)=>handHTML(p,k,i,n)).join("");
   return `<div class="panel"><div class="who"><h3>${mine?"ปุ่มของคุณ":"กำลังใส่แทน "+esc(p.name)}</h3>${mine?"":'<button class="mini" data-act="ctrlx">กลับมาของฉัน</button>'}</div>
-  <div class="who"><span style="display:flex;gap:6px;flex-wrap:wrap">${topBtn(p)}${!poker&&!isD&&n<5?`<button class="mini" data-act="addhand" data-id="${p.id}">+ เพิ่มขา</button>`:""}${!poker&&!isD&&n>1?`<button class="mini" data-act="delhand" data-id="${p.id}">ลบขา ${n}</button>`:""}${p.seat!=null&&!isD?`<button class="mini" data-act="stand" data-id="${p.id}">ลุกจากโต๊ะ</button>`:""}</span></div>${topHTML(p)}
+  <div class="who"><span style="display:flex;gap:6px;flex-wrap:wrap">${topBtn(p)}${!poker&&!isD&&n<5?`<button class="mini" data-act="addhand" data-id="${p.id}">+ เพิ่มขา</button>`:""}${!poker&&!isD&&n>1?`<button class="mini" data-act="delhand" data-id="${p.id}">ลบขา ${n}</button>`:""}${p.seat!=null&&!isD?`<button class="mini" data-act="stand" data-id="${p.id}">ลุกจากโต๊ะ</button>`:""}${p.seat!=null&&p.id!==R.dealer?`<button class="mini" data-act="mkdealer" data-id="${p.id}">${mine?"ขอเป็นเจ้ามือ":"ตั้งเป็นเจ้ามือ"}</button>`:""}</span></div>${topHTML(p)}
   ${body}</div>`}
 // ---- ปุ่มคุมโต๊ะ: เห็นเฉพาะเจ้ามือ (หรือทุกคนถ้าเจ้ามือไม่ออนไลน์) ----
 function hostHTML(){if(!isHost())return"";const poker=R.game==="poker";
@@ -272,12 +274,15 @@ function hostHTML(){if(!isHost())return"";const poker=R.game==="poker";
   <p class="muted" style="margin:0">แตะที่นั่งของใครก็ได้บนโต๊ะ เพื่อใส่เดิมพันหรือผลแทนคนนั้น</p>
   ${tabsHTML()}
   <label class="strow"><span>เปลี่ยนเจ้ามือ</span><select id="dealer-pick" data-dealer="1">${R.people.map(p=>`<option value="${p.id}" ${p.id===(dealerPick||R.dealer)?"selected":""}>${esc(p.name)}</option>`).join("")}</select></label>
-  ${dealerPick&&person(dealerPick)?`<p class="muted" style="margin:0">เปลี่ยนเจ้ามือเป็น ${esc(person(dealerPick).name)} จะสรุปยอดค้างเก็บไว้ แล้วรีเซ็ตเงินและยอดได้-เสียของทุกคนเป็น 0</p>
-  <div class="seg tabs"><button class="primary" data-act="dealerok">ยืนยันเปลี่ยนและรีเซ็ต</button><button data-act="dealerno">ยกเลิก</button></div>`:""}
   ${joinHTML()}</div>`}
+// ---- ยืนยันตั้งเจ้ามือ: ใครก็ตั้งได้ ขึ้นใต้โต๊ะให้เห็นชัด ----
+function dconfirmHTML(){const p=dealerPick&&person(dealerPick);if(!p||p.id===R.dealer)return"";
+  return `<div class="panel" style="border-color:var(--brass)"><h3>ตั้ง ${esc(p.name)} เป็นเจ้ามือ?</h3>
+  <p class="muted" style="margin:0">ระบบจะสรุปยอดค้างของเจ้ามือคนเดิมเก็บไว้ แล้วรีเซ็ตเงินและยอดได้-เสียของทุกคนเป็น 0</p>
+  <div class="seg tabs"><button class="primary" data-act="dealerok">ยืนยันและรีเซ็ต</button><button data-act="dealerno">ยกเลิก</button></div></div>`}
 function tableParts(){
   if(ctrl&&(!person(ctrl)||!isHost()))ctrl=null;if(throwTo&&!person(throwTo))throwTo=null;
-  return [["status",statusHTML(R.note||(R.game==="poker"?"ใส่เงินที่ลงกอง แล้วเลือกคนชนะ":"วางเดิมพัน ยืนยัน แล้วใส่ผลของตัวเอง"))],["felt",feltHTML()],["sheet",sheetHTML()],
+  return [["status",statusHTML(R.note||(R.game==="poker"?"ใส่เงินที่ลงกอง แล้วเลือกคนชนะ":"วางเดิมพัน ยืนยัน แล้วใส่ผลของตัวเอง"))],["felt",feltHTML()],["dconfirm",dconfirmHTML()],["sheet",sheetHTML()],
     ["err",`<p class="err" role="alert">${esc(err)}</p>`],["ctl",ctlHTML()],["host",hostHTML()]]}
 // ---- ปาของ: ทุกจอเห็นของลอยจากคนปาไปหาเป้า ----
 function fx(t){const A=document.querySelector('.st[data-id="'+t.from+'"]'),B=document.querySelector('.st[data-id="'+t.to+'"]');
@@ -372,6 +377,7 @@ document.addEventListener("click",async e=>{
   else if(a==="dealerno"){dealerPick=null;render()}
   else if(a==="seat"){if(id===me){ctrl=null;throwTo=null}else throwTo=throwTo===id?null:id;render()}
   else if(a==="sheetx"){throwTo=null;render()}
+  else if(a==="mkdealer"){dealerPick=id;throwTo=null;render()}
   else if(a==="sit")send("sit",{id:ctrl||me,seat:Number(b.dataset.seat)});
   else if(a==="stand")send("stand",{id});
   else if(a==="throw"){if(throwTo)post("throw",{from:me,to:throwTo,item:b.dataset.item})}

@@ -147,7 +147,9 @@ function apply(room, a) {
       room.note = p.name + " เพิ่มทุน +" + baht(v); room.log.unshift(p.name + " เพิ่มทุน +" + baht(v)); room.log = room.log.slice(0, 40); break;
     }
     case "st": if (hOk) room.st[hk] = int(a.i, 0, ST.length - 1); break;
-    case "dealer": if (p && id !== room.dealer) doReset(room, id, "เปลี่ยนเจ้ามือเป็น " + p.name); break; // เปลี่ยนเจ้ามือ = สรุปยอดแล้วรีเซ็ตทุกคน
+    case "dealer":
+      if (p && id !== room.dealer && p.seat == null) return { error: p.name + " ต้องนั่งก่อนถึงจะเป็นเจ้ามือได้" };
+      if (p && id !== room.dealer) doReset(room, id, "เปลี่ยนเจ้ามือเป็น " + p.name); break; // เปลี่ยนเจ้ามือ = สรุปยอดแล้วรีเซ็ตทุกคน
     case "game": room.game = a.g === "poker" ? "poker" : "pok"; room.note = ""; break;
     case "pk":
       if (p && p.seat == null && int(a.v, 0, 1e6) > 0) return { error: p.name + " ต้องนั่งก่อนถึงจะลงกองได้" };
