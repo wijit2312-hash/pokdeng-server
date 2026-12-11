@@ -59,6 +59,21 @@ details{background:var(--surface);border:1px solid var(--line);border-radius:14p
 summary{cursor:pointer;font-family:var(--display);font-weight:700}
 details ul{padding-left:1.2em;margin:10px 0 0;display:flex;flex-direction:column;gap:4px}
 #log li{font-size:.92rem}
+.felt{position:relative;height:min(124vw,480px);margin:4px 0}
+.felt::before{content:"";position:absolute;inset:11% 13%;border-radius:50%;background:radial-gradient(ellipse at 50% 40%,#2f6b57,#1d4a3c 70%);border:10px solid #6b4a22;box-shadow:inset 0 0 30px rgba(0,0,0,.45),0 6px 18px rgba(0,0,0,.4)}
+.mid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;display:flex;flex-direction:column;gap:2px;width:46%}
+.mid .lbl{font-size:.8rem;color:#cfe3d8}.mid strong{font-family:var(--display);font-size:1.1rem}
+.st{position:absolute;transform:translate(-50%,-50%);width:92px;min-height:0;padding:5px 4px;border-radius:12px;background:var(--surface);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:1px;line-height:1.25;font-size:.78rem;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.st.me{border:2px solid var(--text)}.st.dl{border:2px solid var(--brass)}.st.sel{box-shadow:0 0 0 3px var(--brass)}
+.st .nm{font-family:var(--display);font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st .dot{margin-right:4px}.st .tg{font-size:.68rem;color:var(--brass)}
+.st .mn{font-family:var(--display);font-weight:700;font-size:.9rem}.st .nt{font-size:.72rem}
+.st .chips{display:flex;flex-wrap:wrap;gap:2px;justify-content:center}
+.chip{font-size:.7rem;padding:0 5px;border-radius:999px;border:1px dashed var(--muted);color:var(--muted)}
+.chip.lk{border:1px solid var(--brass);color:var(--brass)}.chip.w{border-color:var(--win);color:var(--win)}.chip.l{border-color:var(--red);color:var(--red)}.chip.t{border-color:var(--muted);color:var(--text)}
+.items{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}.items button{padding:4px 0;font-size:1.5rem;min-width:0}
+.fly{position:fixed;z-index:50;font-size:32px;pointer-events:none;transform:translate(-50%,-50%)}
+.mini{min-height:32px;padding:2px 10px;font-size:.85rem}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -94,6 +109,9 @@ details ul{padding-left:1.2em;margin:10px 0 0;display:flex;flex-direction:column
   <details id="logbox"><summary>ประวัติรอบที่ผ่านมา</summary><ul id="log"></ul></details>
   <details><summary>วิธีใช้</summary><ul>
     <li>เล่นด้วยไพ่จริง หน้านี้ใช้จดยอดได้-เสีย ทุกคนในห้องเห็นยอดเดียวกันทันที</li>
+    <li>หน้าจอเป็นโต๊ะไพ่ ทุกคนนั่งรอบวง ตัวคุณอยู่ล่างสุด แต่ละคนเห็นปุ่มเดิมพันและผลเฉพาะของตัวเอง</li>
+    <li>แตะที่นั่งของเพื่อนเพื่อปาของใส่ ทุกจอจะเห็นของลอยไปโดน</li>
+    <li>ปุ่มบันทึกรอบ เปลี่ยนเกม เปลี่ยนเจ้ามือ และจัดการผู้เล่น อยู่ที่จอเจ้ามือ ถ้าเจ้ามือไม่ได้เปิดจออยู่ ทุกคนกดแทนได้ เจ้ามือแตะที่นั่งใครก็ได้เพื่อใส่เดิมพันหรือผลแทน</li>
     <li>ป๊อกเด้ง: ใส่เดิมพัน (ขั้นต่ำ ฿1) เลือกผล ชนะ/แพ้/เจ๊า และสถานะไพ่ของฝ่ายชนะ แล้วกดบันทึกรอบ</li>
     <li>ใส่เดิมพันแล้วกด "ยืนยันเดิมพัน" เดิมพันจะล็อก เปลี่ยนไม่ได้จนกว่าจะบันทึกรอบ และต้องยืนยันก่อนจึงใส่ผลได้</li>
     <li>เงินหมดกลางเกมกด "+ เพิ่มทุน" ที่ชื่อคนนั้น ยอดเงินเพิ่มขึ้นโดยไม่นับเป็นได้-เสีย</li>
@@ -103,7 +121,6 @@ details ul{padding-left:1.2em;margin:10px 0 0;display:flex;flex-direction:column
     <li>ตัวคูณ: ธรรมดา x1, สองเด้ง x2, สามเด้ง/เรียง/สามเหลือง x3, ตอง/สเตรทฟลัช x5</li>
     <li>โป๊กเกอร์: ใส่เงินที่แต่ละคนลงกอง เลือกคนชนะ (หลายคนได้ถ้าแบ่งกอง) แล้วกดบันทึกตานี้</li>
     <li>ถ้าเซิร์ฟเวอร์รีสตาร์ตหรือมีการอัปเดตระหว่างเล่น หน้าจอที่เปิดค้างไว้จะต่อใหม่และกู้ยอดกลับให้เอง ไม่ต้องรีเฟรช</li>
-    <li>ทุกคนในห้องแก้ตัวเลขได้เท่ากัน ตกลงกันในวงว่าใครเป็นคนกดบันทึก</li>
   </ul></details>
 </section>
 </main>
@@ -169,6 +186,7 @@ function connect(){
   es.onerror=()=>{$("conn").textContent="กำลังเชื่อมต่อใหม่";$("conn").className="tag off"};
   es.onmessage=e=>{lastMsg=Date.now();applyState(JSON.parse(e.data));render()};
   es.addEventListener("ping",()=>{lastMsg=Date.now()});
+  es.addEventListener("throw",e=>{lastMsg=Date.now();try{fx(JSON.parse(e.data))}catch(x){}});
   es.addEventListener("gone",()=>{lastMsg=Date.now();applyState(null);render()});
 }
 // ถ้าเงียบเกิน 40 วินาที หรือกลับมาเปิดหน้าจอ ให้ต่อใหม่เองโดยไม่ต้องรีเฟรช
@@ -181,15 +199,19 @@ const delta=id=>{const o=R.out[id],b=R.bets[id]||0,m=ST[R.st[id]||0][1];return o
 function nameHTML(p,role){return `<span><span class="dot${R.online.includes(p.id)?" on":""}" title="${R.online.includes(p.id)?"ออนไลน์":"ไม่ได้เปิดหน้านี้"}"></span><span class="name">${esc(p.name)}</span>${p.id===me?'<span class="role">(คุณ)</span>':""}${role?`<span class="role">${role}</span>`:""}</span>`}
 function moneyHTML(p){const n=p.net||0;
   return `<span><span class="money num${p.chips<0?" neg":""}">${baht(p.chips)}</span><span class="net num ${n>0?"pos":n<0?"neg":"muted"}">${n===0?"เท่าทุน":(n>0?"ได้ ":"เสีย ")+baht(Math.abs(n))}</span></span>`}
-function topBtn(p){return `<button data-act="topopen" data-id="${p.id}" style="min-height:32px;padding:2px 10px;font-size:.85rem">${topOpen===p.id?"ปิด":"+ เพิ่มทุน"}</button>`}
+function topBtn(p){return `<button class="mini" data-act="topopen" data-id="${p.id}">${topOpen===p.id?"ปิด":"+ เพิ่มทุน"}</button>`}
 function topHTML(p){return topOpen===p.id?`<div class="betrow"><input type="number" class="num" id="tp${p.id}" data-keep="1" inputmode="numeric" min="1" step="1" placeholder="เพิ่มทุนเท่าไหร่ (บาท)" aria-label="เพิ่มทุนให้ ${esc(p.name)}"><button class="primary" data-act="topup" data-id="${p.id}">เพิ่มทุน</button></div>`:""}
+let ctrl=null, throwTo=null; // ctrl: ที่นั่งที่เจ้ามือกำลังใส่แทน (null = ของตัวเอง), throwTo: คนที่กำลังจะปาของใส่
+const ITEMS={tomato:"🍅",egg:"🥚",slipper:"🩴",water:"💦",cake:"🎂",rose:"🌹",heart:"❤️"};
+const INAME={tomato:"มะเขือเทศ",egg:"ไข่",slipper:"รองเท้าแตะ",water:"น้ำ",cake:"เค้ก",rose:"ดอกกุหลาบ",heart:"หัวใจ"};
+const SPLAT={tomato:"💥",egg:"🍳",slipper:"💢",water:"💧",cake:"🎉",rose:"🌹",heart:"💖"};
+// คนคุมโต๊ะ = เจ้ามือ ถ้าเจ้ามือไม่ได้เปิดหน้าจออยู่ ทุกคนกดแทนได้
+const isHost=()=>me===R.dealer||!R.online.includes(R.dealer);
 function tabsHTML(){return `<div class="seg tabs" role="group" aria-label="เลือกเกม"><button data-act="game" data-g="pok" aria-pressed="${R.game!=="poker"}">ป๊อกเด้ง</button><button data-act="game" data-g="poker" aria-pressed="${R.game==="poker"}">โป๊กเกอร์</button></div>`}
-function joinHTML(){return R.people.length<9?`<div class="seat"><h3>เพิ่มเพื่อนที่ไม่มีมือถือ</h3><div class="joinrow">
+function joinHTML(){return R.people.length<9?`<div class="field"><span>เพิ่มเพื่อนที่ไม่มีมือถือ</span><div class="joinrow">
   <input type="text" id="tjname" maxlength="20" autocomplete="off" placeholder="ชื่อ" aria-label="ชื่อผู้เล่นใหม่">
   <input type="number" id="tjmoney" class="num" inputmode="numeric" step="1" placeholder="เงิน (บาท)" aria-label="เงินตั้งต้น">
   <button data-act="tjoin">เพิ่มเข้าวง</button></div></div>`:""}
-function barHTML(label){return `<p class="err" role="alert">${esc(err)}</p><div class="bar"><div>
-  ${R.canUndo?`<button class="side" data-act="undo">ยกเลิกล่าสุด</button>`:""}<button class="primary" data-act="save">${label}</button></div></div>`}
 function handKeys(p){const n=(R.hands&&R.hands[p.id])||1,ks=[String(p.id)];for(let i=2;i<=n;i++)ks.push(p.id+"_"+i);return ks}
 function handHTML(p,k,i,n){const bet=(R.bets[k]||0)+(pend.b[k]||0),o=R.out[k]||"",si=R.st[k]||0,d=delta(k),lk=!!(R.locked&&R.locked[k]),nm=esc(p.name)+(n>1?" ขา "+(i+1):"");
   const seg=(c,t)=>`<button class="${c}" data-act="out" data-k="${k}" data-o="${c}" aria-pressed="${o===c}" ${lk?"":"disabled"}>${t}</button>`;
@@ -200,31 +222,65 @@ function handHTML(p,k,i,n){const bet=(R.bets[k]||0)+(pend.b[k]||0),o=R.out[k]||"
   <div class="seg" role="group" aria-label="ผลของ ${nm}">${seg("w","ชนะ")}${seg("l","แพ้")}${seg("t","เจ๊า")}</div>
   <label class="strow"><span>ไพ่ฝ่ายชนะ</span><select id="s${k}" data-st="${k}">${ST.map((s,j)=>`<option value="${j}" ${j===si?"selected":""}>${s[0]} x${s[1]}</option>`).join("")}</select></label>
   <div class="prev num ${d>0?"pos":d<0?"neg":"muted"}">${o?(o==="t"?"รอบนี้ เจ๊า":"รอบนี้ "+signed(d)):""}</div>`}
-function pokSeat(p){const ks=handKeys(p),n=ks.length;
-  return `<div class="seat${p.id===me?" me":""}"><div class="who">${nameHTML(p)}${moneyHTML(p)}</div>
-  <div class="who"><span style="display:flex;gap:6px;flex-wrap:wrap">${topBtn(p)}${n<5?`<button data-act="addhand" data-id="${p.id}" style="min-height:32px;padding:2px 10px;font-size:.85rem">+ เพิ่มขา</button>`:""}${n>1?`<button data-act="delhand" data-id="${p.id}" style="min-height:32px;padding:2px 10px;font-size:.85rem">ลบขา ${n}</button>`:""}</span></div>${topHTML(p)}
-  ${ks.map((k,i)=>handHTML(p,k,i,n)).join("")}</div>`}
 function statusHTML(t){return `<p class="status" role="status">${esc(t)}</p>`}
-function renderPok(){const d=person(R.dealer);let dd=0,any=false;for(const p of players())for(const k of handKeys(p))if(R.out[k]){any=true;dd-=delta(k)}
-  const parts=[["tabs",tabsHTML()],["status",statusHTML(R.note||("รอบที่ "+(R.round+1)+" ใส่เดิมพันและผลของแต่ละคน"))]];
-  if(d)parts.push(["d"+d.id,`<div class="seat dealer${d.id===me?" me":""}"><div class="who">${nameHTML(d,"เจ้ามือ")}${moneyHTML(d)}</div>
-  <div class="who">${topBtn(d)}</div>${topHTML(d)}
+// ---- โต๊ะ: ที่นั่งเรียงรอบวง ตัวเองอยู่ล่างสุด ----
+function seatOrder(){const i=Math.max(0,R.people.findIndex(p=>p.id===me));return R.people.slice(i).concat(R.people.slice(0,i))}
+function seatHTML(p,i,n){const a=Math.PI/2+i*2*Math.PI/n,x=50+38*Math.cos(a),y=50+41*Math.sin(a),poker=R.game==="poker",isD=p.id===R.dealer&&!poker,net=p.net||0;let chips="";
+  if(poker){const v=(R.pk[p.id]||0)+(pend.k[p.id]||0);chips=(v?`<span class="chip lk">${baht(v)}</span>`:"")+(R.pw[p.id]?'<span class="chip w">ชนะ</span>':"")}
+  else if(!isD)chips=handKeys(p).map(k=>{const b=(R.bets[k]||0)+(pend.b[k]||0),lk=!!(R.locked&&R.locked[k]),o=R.out[k];
+    return b||lk?`<span class="chip${lk?" lk":""}${o?" "+o:""}">${baht(b)}${o?" "+({w:"ชนะ",l:"แพ้",t:"เจ๊า"}[o]):""}</span>`:""}).join("");
+  return `<button class="st${p.id===me?" me":""}${isD?" dl":""}${throwTo===p.id||ctrl===p.id?" sel":""}" data-act="seat" data-id="${p.id}" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%" aria-label="${esc(p.name)}${p.id===me?" (คุณ)":""}">
+  <span class="nm"><span class="dot${R.online.includes(p.id)?" on":""}"></span>${esc(p.name)}</span>
+  <span class="tg">${isD?"เจ้ามือ":""}${p.id===me?(isD?" · คุณ":"คุณ"):""}</span>
+  <span class="mn num${p.chips<0?" neg":""}">${baht(p.chips)}</span>
+  <span class="nt num ${net>0?"pos":net<0?"neg":"muted"}">${net===0?"เท่าทุน":signed(net)}</span>
+  <span class="chips">${chips}</span></button>`}
+function feltHTML(){const ps=seatOrder(),n=ps.length;let mid;
+  if(R.game==="poker"){const pot=R.people.reduce((a,p)=>a+(R.pk[p.id]||0)+(pend.k[p.id]||0),0);mid=`<span class="lbl">โป๊กเกอร์ ตาที่ ${R.round+1}</span><strong class="num">กอง ${baht(pot)}</strong>`}
+  else{let dd=0,any=false;for(const p of players())for(const k of handKeys(p))if(R.out[k]){any=true;dd-=delta(k)}
+    mid=`<span class="lbl">ป๊อกเด้ง รอบที่ ${R.round+1}</span><strong class="num">${any?"เจ้ามือ "+(dd===0?"เท่าทุน":signed(dd)):(n<2?"ส่งลิงก์ชวนเพื่อน":"วางเดิมพัน")}</strong>`}
+  return `<div class="felt" id="felt"><div class="mid">${mid}</div>${ps.map((p,i)=>seatHTML(p,i,n)).join("")}</div>`}
+// ---- แตะที่นั่งคนอื่น: ปาของใส่ (เจ้ามือใส่เดิมพัน/ผลแทนได้) ----
+function sheetHTML(){const p=throwTo&&person(throwTo);if(!p)return"";
+  return `<div class="panel"><div class="who"><h3>ปาใส่ ${esc(p.name)}</h3><button class="mini" data-act="sheetx">ปิด</button></div>
+  <div class="items">${Object.keys(ITEMS).map(k=>`<button data-act="throw" data-item="${k}" aria-label="ปา${INAME[k]}">${ITEMS[k]}</button>`).join("")}</div>
+  ${isHost()?`<button data-act="ctrl" data-id="${p.id}">ใส่เดิมพันและผลแทน ${esc(p.name)}</button>`:""}</div>`}
+// ---- ปุ่มควบคุม: เห็นเฉพาะของตัวเอง ----
+function ctlHTML(){const p=person(ctrl||me);if(!p)return"";const mine=p.id===me,poker=R.game==="poker",isD=p.id===R.dealer&&!poker,ks=handKeys(p),n=ks.length;let body;
+  if(poker)body=`<div class="betrow"><input type="number" class="num" id="k${p.id}" data-pk="${p.id}" inputmode="numeric" min="0" step="1" value="${draft.k[p.id]!=null?esc(draft.k[p.id]):(((R.pk[p.id]||0)+(pend.k[p.id]||0))||"")}" placeholder="ลงกอง (บาท)" aria-label="เงินลงกองของ ${esc(p.name)}">
+  ${[1,10,50,100].map(v=>`<button data-act="kplus" data-id="${p.id}" data-v="${v}">+${v}</button>`).join("")}<button data-act="kclr" data-id="${p.id}" aria-label="ล้างเงินลงกอง">0</button></div>
+  <div class="seg one"><button class="w" data-act="pwin" data-id="${p.id}" aria-pressed="${!!R.pw[p.id]}">${R.pw[p.id]?"ชนะกองนี้":"กดถ้าชนะกองนี้"}</button></div>`;
+  else if(isD)body=`<p class="muted" style="margin:0">${mine?"คุณเป็น":esc(p.name)+" เป็น"}เจ้ามือ รอทุกคนวางเดิมพันและใส่ผล แล้วกดบันทึกรอบ</p>`;
+  else body=ks.map((k,i)=>handHTML(p,k,i,n)).join("");
+  return `<div class="panel"><div class="who"><h3>${mine?"ปุ่มของคุณ":"กำลังใส่แทน "+esc(p.name)}</h3>${mine?"":'<button class="mini" data-act="ctrlx">กลับมาของฉัน</button>'}</div>
+  <div class="who"><span style="display:flex;gap:6px;flex-wrap:wrap">${topBtn(p)}${!poker&&!isD&&n<5?`<button class="mini" data-act="addhand" data-id="${p.id}">+ เพิ่มขา</button>`:""}${!poker&&!isD&&n>1?`<button class="mini" data-act="delhand" data-id="${p.id}">ลบขา ${n}</button>`:""}</span></div>${topHTML(p)}
+  ${body}</div>`}
+// ---- ปุ่มคุมโต๊ะ: เห็นเฉพาะเจ้ามือ (หรือทุกคนถ้าเจ้ามือไม่ออนไลน์) ----
+function hostHTML(){if(!isHost())return"";const poker=R.game==="poker";
+  return `<div class="panel"><h3>${me===R.dealer?"ปุ่มเจ้ามือ":"เจ้ามือไม่ออนไลน์ กดแทนได้"}</h3>
+  <div class="seg ${R.canUndo?"tabs":"one"}">${R.canUndo?`<button data-act="undo">ยกเลิกล่าสุด</button>`:""}<button class="primary" data-act="save">${poker?"บันทึกตานี้":"บันทึกรอบ"}</button></div>
+  <p class="muted" style="margin:0">แตะที่นั่งของใครก็ได้บนโต๊ะ เพื่อใส่เดิมพันหรือผลแทนคนนั้น</p>
+  ${tabsHTML()}
   <label class="strow"><span>เปลี่ยนเจ้ามือ</span><select id="dealer-pick" data-dealer="1">${R.people.map(p=>`<option value="${p.id}" ${p.id===(dealerPick||R.dealer)?"selected":""}>${esc(p.name)}</option>`).join("")}</select></label>
   ${dealerPick&&person(dealerPick)?`<p class="muted" style="margin:0">เปลี่ยนเจ้ามือเป็น ${esc(person(dealerPick).name)} จะสรุปยอดค้างเก็บไว้ แล้วรีเซ็ตเงินและยอดได้-เสียของทุกคนเป็น 0</p>
   <div class="seg tabs"><button class="primary" data-act="dealerok">ยืนยันเปลี่ยนและรีเซ็ต</button><button data-act="dealerno">ยกเลิก</button></div>`:""}
-  <div class="prev num muted">${any?"รอบนี้ "+(dd===0?"เท่าทุน":signed(dd)):""}</div></div>`]);
-  for(const p of players())parts.push(["p"+p.id,pokSeat(p)]);
-  if(!players().length)parts.push(["empty",'<p class="muted" style="text-align:center;margin:0">ยังไม่มีผู้เล่นคนอื่น ส่งลิงก์ห้องให้เพื่อนได้เลย</p>']);
-  parts.push(["join",joinHTML()],["bar",barHTML("บันทึกรอบ")]);return parts}
-function renderPoker(){const pot=R.people.reduce((a,p)=>a+(R.pk[p.id]||0)+(pend.k[p.id]||0),0);
-  const parts=[["tabs",tabsHTML()],["status",statusHTML(R.note||("ตาที่ "+(R.round+1)+" ใส่เงินที่แต่ละคนลงกอง แล้วเลือกคนชนะ"))],
-    ["pot",`<div class="seat dealer"><div class="who"><span class="name">กองกลาง</span><span class="money num">${baht(pot)}</span></div></div>`]];
-  for(const p of R.people)parts.push(["k"+p.id,`<div class="seat${p.id===me?" me":""}"><div class="who">${nameHTML(p)}${moneyHTML(p)}</div>
-  <div class="who">${topBtn(p)}</div>${topHTML(p)}
-  <div class="betrow"><input type="number" class="num" id="k${p.id}" data-pk="${p.id}" inputmode="numeric" min="0" step="1" value="${draft.k[p.id]!=null?esc(draft.k[p.id]):(((R.pk[p.id]||0)+(pend.k[p.id]||0))||"")}" placeholder="ลงกอง (บาท)" aria-label="เงินลงกองของ ${esc(p.name)}">
-  ${[1,10,50,100].map(v=>`<button data-act="kplus" data-id="${p.id}" data-v="${v}">+${v}</button>`).join("")}<button data-act="kclr" data-id="${p.id}" aria-label="ล้างเงินลงกอง">0</button></div>
-  <div class="seg one"><button class="w" data-act="pwin" data-id="${p.id}" aria-pressed="${!!R.pw[p.id]}">${R.pw[p.id]?"ชนะกองนี้":"กดถ้าชนะ"}</button></div></div>`]);
-  parts.push(["join",joinHTML()],["bar",barHTML("บันทึกตานี้")]);return parts}
+  ${joinHTML()}</div>`}
+function tableParts(){
+  if(ctrl&&(!person(ctrl)||!isHost()))ctrl=null;if(throwTo&&!person(throwTo))throwTo=null;
+  return [["status",statusHTML(R.note||(R.game==="poker"?"ใส่เงินที่ลงกอง แล้วเลือกคนชนะ":"วางเดิมพัน ยืนยัน แล้วใส่ผลของตัวเอง"))],["felt",feltHTML()],["sheet",sheetHTML()],
+    ["err",`<p class="err" role="alert">${esc(err)}</p>`],["ctl",ctlHTML()],["host",hostHTML()]]}
+// ---- ปาของ: ทุกจอเห็นของลอยจากคนปาไปหาเป้า ----
+function fx(t){const A=document.querySelector('.st[data-id="'+t.from+'"]'),B=document.querySelector('.st[data-id="'+t.to+'"]');
+  if(!A||!B||!ITEMS[t.item]||document.hidden)return;
+  const ra=A.getBoundingClientRect(),rb=B.getBoundingClientRect(),ax=ra.left+ra.width/2,ay=ra.top+ra.height/2,bx=rb.left+rb.width/2,by=rb.top+rb.height/2,dx=bx-ax,dy=by-ay;
+  const reduce=matchMedia("(prefers-reduced-motion:reduce)").matches;
+  const el=document.createElement("span");el.className="fly";el.textContent=ITEMS[t.item];el.style.left=ax+"px";el.style.top=ay+"px";document.body.appendChild(el);
+  const land=()=>{el.remove();const s=document.createElement("span");s.className="fly";s.textContent=SPLAT[t.item];s.style.left=bx+"px";s.style.top=by+"px";document.body.appendChild(s);
+    if(reduce||!s.animate){setTimeout(()=>s.remove(),800);return}
+    s.animate([{transform:"translate(-50%,-50%) scale(.6)",opacity:1},{transform:"translate(-50%,-50%) scale(2.2)",opacity:1,offset:.3},{transform:"translate(-50%,-50%) scale(2.6)",opacity:0}],{duration:900,easing:"ease-out"}).onfinish=()=>s.remove();
+    B.animate([{transform:"translate(-50%,-50%)"},{transform:"translate(calc(-50% - 6px),-50%) rotate(-4deg)"},{transform:"translate(calc(-50% + 6px),-50%) rotate(4deg)"},{transform:"translate(-50%,-50%)"}],{duration:350})};
+  if(reduce||!el.animate){land();return}
+  el.animate([{transform:"translate(-50%,-50%) rotate(0deg)"},{transform:"translate(calc(-50% + "+dx/2+"px),calc(-50% + "+(dy/2-70)+"px)) rotate(360deg) scale(1.5)"},{transform:"translate(calc(-50% + "+dx+"px),calc(-50% + "+dy+"px)) rotate(720deg)"}],{duration:650,easing:"ease-in"}).onfinish=land}
 // วาดเฉพาะส่วนที่เปลี่ยนจริง ปุ่มของคนอื่นขยับไม่ทำให้ปุ่มที่กำลังกดอยู่ถูกสร้างใหม่ (กดแล้วไม่หลุด)
 // แก้เฉพาะจุดที่ต่างในชิ้นเดิม (ข้อความ ค่า สถานะปุ่ม) ไม่สร้างปุ่มใหม่ถ้าโครงเหมือนเดิม
 function kids(a,b){const ac=[...a.childNodes],bc=[...b.childNodes];
@@ -259,7 +315,8 @@ function render(){
   const ae=document.activeElement,fid=ae&&ae.id&&ae.closest&&ae.closest("#table")?ae.id:null,fv=fid?ae.value:null;
   const keep={};for(const k of["tjname","tjmoney"]){const el=$(k);if(el)keep[k]=el.value}
   document.querySelectorAll("#table [data-keep]").forEach(el=>{keep[el.id]=el.value});
-  paint(R.game==="poker"?renderPoker():renderPok());
+  paint(tableParts());
+  const host=isHost();$("manage").hidden=!host;$("resetbtn").hidden=!host;$("nextdealer").closest("label").hidden=!host;
   for(const k in keep){const el=$(k);if(el&&el.value!==keep[k])el.value=keep[k]}
   if(fid){const el=$(fid);if(el&&el!==document.activeElement){if(el.tagName==="INPUT")el.value=fv;el.focus()}}
   if(!$("link").value||$("link").dataset.r!==roomKey){$("link").value=location.origin+"/?room="+encodeURIComponent(R.name);$("link").dataset.r=roomKey}
@@ -303,6 +360,11 @@ document.addEventListener("click",async e=>{
   else if(a==="reset"){if(resetArmed){resetArmed=false;await send("reset",{dealer:Number($("nextdealer").value)});$("nextdealer").value=""}else{resetArmed=true;render()}}
   else if(a==="dealerok"){const d=dealerPick;dealerPick=null;if(d)send("dealer",{id:d})}
   else if(a==="dealerno"){dealerPick=null;render()}
+  else if(a==="seat"){if(id===me){ctrl=null;throwTo=null}else throwTo=throwTo===id?null:id;render()}
+  else if(a==="sheetx"){throwTo=null;render()}
+  else if(a==="throw"){if(throwTo)post("throw",{from:me,to:throwTo,item:b.dataset.item})}
+  else if(a==="ctrl"){ctrl=id;throwTo=null;render()}
+  else if(a==="ctrlx"){ctrl=null;render()}
   else if(a==="game")send("game",{g:b.dataset.g});
   else if(a==="topopen"){topOpen=topOpen===id?null:id;render();const el=$("tp"+id);if(el)el.focus()}
   else if(a==="topup"){const el=$("tp"+id);const j=await send("topup",{id,v:el?el.value:0});if(j.ok){topOpen=null;render()}}

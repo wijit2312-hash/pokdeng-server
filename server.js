@@ -10,6 +10,7 @@ const ST = [["ธรรมดา", 1], ["สองเด้ง", 2], ["สาม
 
 let rooms = {};
 try { rooms = JSON.parse(fs.readFileSync(DATA, "utf8")) || {}; } catch (e) { rooms = {}; }
+const THROWS = ["tomato", "egg", "slipper", "water", "cake", "rose", "heart"], lastThrow = {};
 const conns = {}; // roomKey -> Set<{res,pid}>
 let saveT = null;
 function persist() { clearTimeout(saveT); saveT = setTimeout(() => fs.writeFile(DATA, JSON.stringify(rooms), () => {}), 1000); }
@@ -230,6 +231,15 @@ const server = http.createServer((req, res) => {
         if (a.type !== "join") return json(res, 404, { error: "ไม่พบห้องนี้" });
         if (Object.keys(rooms).length >= MAXROOMS) return json(res, 429, { error: "ห้องเต็มระบบแล้ว ลองใหม่ภายหลัง" });
         rooms[k] = newRoom(String(a.room).trim().slice(0, 30));
+      }
+      if (a.type === "throw") { // ปาของใส่กัน: ส่งต่อให้ทุกจอในห้องเล่นภาพเคลื่อนไหว ไม่แตะยอดเงิน
+        const r = rooms[k], from = Number(a.from), to = Number(a.to), now = Date.now();
+        if (!THROWS.includes(a.item) || from === to || !r.people.some(p => p.id === from) || !r.people.some(p => p.id === to)) return json(res, 400, { error: "ปาไม่ได้" });
+        if (now - (lastThrow[k + "|" + from] || 0) < 400) return json(res, 200, { ok: true, skipped: true });
+        lastThrow[k + "|" + from] = now; r.t = now;
+        const msg = "event: throw\ndata: " + JSON.stringify({ from, to, item: a.item }) + "\n\n";
+        for (const c of conns[k] || []) c.res.write(msg);
+        return json(res, 200, { ok: true });
       }
       const out = apply(rooms[k], a); rooms[k].t = Date.now();
       if (out.ok) rooms[k].v = (rooms[k].v || 0) + 1;
