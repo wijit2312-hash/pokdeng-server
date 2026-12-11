@@ -64,6 +64,7 @@ details ul{padding-left:1.2em;margin:10px 0 0;display:flex;flex-direction:column
 .mid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;display:flex;flex-direction:column;gap:2px;width:46%}
 .mid .lbl{font-size:.8rem;color:#cfe3d8}.mid strong{font-family:var(--display);font-size:1.1rem}
 .st{position:absolute;transform:translate(-50%,-50%);width:92px;min-height:0;padding:5px 4px;border-radius:12px;background:var(--surface);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:1px;line-height:1.25;font-size:.78rem;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.st.empty{background:rgba(18,33,31,.55);border:1px dashed var(--muted);color:var(--muted);box-shadow:none;min-height:44px;justify-content:center;font-size:.72rem}
 .st.me{border:2px solid var(--text)}.st.dl{border:2px solid var(--brass)}.st.sel{box-shadow:0 0 0 3px var(--brass)}
 .st .nm{font-family:var(--display);font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .st .dot{margin-right:4px}.st .tg{font-size:.68rem;color:var(--brass)}
@@ -110,6 +111,7 @@ details ul{padding-left:1.2em;margin:10px 0 0;display:flex;flex-direction:column
   <details><summary>วิธีใช้</summary><ul>
     <li>เล่นด้วยไพ่จริง หน้านี้ใช้จดยอดได้-เสีย ทุกคนในห้องเห็นยอดเดียวกันทันที</li>
     <li>หน้าจอเป็นโต๊ะไพ่ ทุกคนนั่งรอบวง ตัวคุณอยู่ล่างสุด แต่ละคนเห็นปุ่มเดิมพันและผลเฉพาะของตัวเอง</li>
+    <li>โต๊ะมี 9 ที่นั่ง แตะที่ว่างเพื่อย้ายมานั่งตรงนั้น กด "ลุกจากโต๊ะ" เพื่อยืนดูโดยไม่เล่น แล้วแตะที่ว่างเพื่อกลับมานั่ง เงินและยอดได้-เสียยังอยู่</li>
     <li>แตะที่นั่งของเพื่อนเพื่อปาของใส่ ทุกจอจะเห็นของลอยไปโดน</li>
     <li>ปุ่มบันทึกรอบ เปลี่ยนเกม เปลี่ยนเจ้ามือ และจัดการผู้เล่น อยู่ที่จอเจ้ามือ ถ้าเจ้ามือไม่ได้เปิดจออยู่ ทุกคนกดแทนได้ เจ้ามือแตะที่นั่งใครก็ได้เพื่อใส่เดิมพันหรือผลแทน</li>
     <li>ป๊อกเด้ง: ใส่เดิมพัน (ขั้นต่ำ ฿1) เลือกผล ชนะ/แพ้/เจ๊า และสถานะไพ่ของฝ่ายชนะ แล้วกดบันทึกรอบ</li>
@@ -224,22 +226,28 @@ function handHTML(p,k,i,n){const bet=(R.bets[k]||0)+(pend.b[k]||0),o=R.out[k]||"
   <div class="prev num ${d>0?"pos":d<0?"neg":"muted"}">${o?(o==="t"?"รอบนี้ เจ๊า":"รอบนี้ "+signed(d)):""}</div>`}
 function statusHTML(t){return `<p class="status" role="status">${esc(t)}</p>`}
 // ---- โต๊ะ: ที่นั่งเรียงรอบวง ตัวเองอยู่ล่างสุด ----
-function seatOrder(){const i=Math.max(0,R.people.findIndex(p=>p.id===me));return R.people.slice(i).concat(R.people.slice(0,i))}
-function seatHTML(p,i,n){const a=Math.PI/2+i*2*Math.PI/n,x=50+38*Math.cos(a),y=50+41*Math.sin(a),poker=R.game==="poker",isD=p.id===R.dealer&&!poker,net=p.net||0;let chips="";
+const NSEAT=9;
+function slotXY(i){const a=Math.PI/2+i*2*Math.PI/NSEAT;return `left:${(50+38*Math.cos(a)).toFixed(1)}%;top:${(50+41*Math.sin(a)).toFixed(1)}%`}
+function seatHTML(p,i){const poker=R.game==="poker",isD=p.id===R.dealer&&!poker,net=p.net||0;let chips="";
   if(poker){const v=(R.pk[p.id]||0)+(pend.k[p.id]||0);chips=(v?`<span class="chip lk">${baht(v)}</span>`:"")+(R.pw[p.id]?'<span class="chip w">ชนะ</span>':"")}
   else if(!isD)chips=handKeys(p).map(k=>{const b=(R.bets[k]||0)+(pend.b[k]||0),lk=!!(R.locked&&R.locked[k]),o=R.out[k];
     return b||lk?`<span class="chip${lk?" lk":""}${o?" "+o:""}">${baht(b)}${o?" "+({w:"ชนะ",l:"แพ้",t:"เจ๊า"}[o]):""}</span>`:""}).join("");
-  return `<button class="st${p.id===me?" me":""}${isD?" dl":""}${throwTo===p.id||ctrl===p.id?" sel":""}" data-act="seat" data-id="${p.id}" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%" aria-label="${esc(p.name)}${p.id===me?" (คุณ)":""}">
+  return `<button class="st${p.id===me?" me":""}${isD?" dl":""}${throwTo===p.id||ctrl===p.id?" sel":""}" data-act="seat" data-id="${p.id}" style="${slotXY(i)}" aria-label="${esc(p.name)}${p.id===me?" (คุณ)":""}">
   <span class="nm"><span class="dot${R.online.includes(p.id)?" on":""}"></span>${esc(p.name)}</span>
   <span class="tg">${isD?"เจ้ามือ":""}${p.id===me?(isD?" · คุณ":"คุณ"):""}</span>
   <span class="mn num${p.chips<0?" neg":""}">${baht(p.chips)}</span>
   <span class="nt num ${net>0?"pos":net<0?"neg":"muted"}">${net===0?"เท่าทุน":signed(net)}</span>
   <span class="chips">${chips}</span></button>`}
-function feltHTML(){const ps=seatOrder(),n=ps.length;let mid;
+function feltHTML(){const n=R.people.filter(p=>p.seat!=null).length,mine=person(ctrl||me)||person(me),ref=(person(me)&&person(me).seat!=null)?person(me).seat:0;let mid,slots="";
+  // 9 ที่นั่งคงที่ หมุนให้ที่ของตัวเองอยู่ล่างสุด ที่ว่างแตะเพื่อนั่งหรือย้ายมาได้
+  for(let s=0;s<NSEAT;s++){const i=(s-ref+NSEAT)%NSEAT,p=R.people.find(x=>x.seat===s);
+    slots+=p?seatHTML(p,i):`<button class="st empty" data-act="sit" data-seat="${s}" style="${slotXY(i)}" aria-label="ที่นั่งว่าง">${mine&&mine.seat==null?"ว่าง · นั่งตรงนี้":"ว่าง · ย้ายมานี่"}</button>`}
   if(R.game==="poker"){const pot=R.people.reduce((a,p)=>a+(R.pk[p.id]||0)+(pend.k[p.id]||0),0);mid=`<span class="lbl">โป๊กเกอร์ ตาที่ ${R.round+1}</span><strong class="num">กอง ${baht(pot)}</strong>`}
   else{let dd=0,any=false;for(const p of players())for(const k of handKeys(p))if(R.out[k]){any=true;dd-=delta(k)}
     mid=`<span class="lbl">ป๊อกเด้ง รอบที่ ${R.round+1}</span><strong class="num">${any?"เจ้ามือ "+(dd===0?"เท่าทุน":signed(dd)):(n<2?"ส่งลิงก์ชวนเพื่อน":"วางเดิมพัน")}</strong>`}
-  return `<div class="felt" id="felt"><div class="mid">${mid}</div>${ps.map((p,i)=>seatHTML(p,i,n)).join("")}</div>`}
+  const up=R.people.filter(p=>p.seat==null);
+  return `<div class="felt" id="felt"><div class="mid">${mid}</div>${slots}</div>
+  <p class="muted" style="margin:0;text-align:center;min-height:1.5em">${up.length?"ยืนดูอยู่: "+up.map(p=>esc(p.name)+(p.id===me?" (คุณ)":"")).join(", "):""}</p>`}
 // ---- แตะที่นั่งคนอื่น: ปาของใส่ (เจ้ามือใส่เดิมพัน/ผลแทนได้) ----
 function sheetHTML(){const p=throwTo&&person(throwTo);if(!p)return"";
   return `<div class="panel"><div class="who"><h3>ปาใส่ ${esc(p.name)}</h3><button class="mini" data-act="sheetx">ปิด</button></div>
@@ -250,10 +258,12 @@ function ctlHTML(){const p=person(ctrl||me);if(!p)return"";const mine=p.id===me,
   if(poker)body=`<div class="betrow"><input type="number" class="num" id="k${p.id}" data-pk="${p.id}" inputmode="numeric" min="0" step="1" value="${draft.k[p.id]!=null?esc(draft.k[p.id]):(((R.pk[p.id]||0)+(pend.k[p.id]||0))||"")}" placeholder="ลงกอง (บาท)" aria-label="เงินลงกองของ ${esc(p.name)}">
   ${[1,10,50,100].map(v=>`<button data-act="kplus" data-id="${p.id}" data-v="${v}">+${v}</button>`).join("")}<button data-act="kclr" data-id="${p.id}" aria-label="ล้างเงินลงกอง">0</button></div>
   <div class="seg one"><button class="w" data-act="pwin" data-id="${p.id}" aria-pressed="${!!R.pw[p.id]}">${R.pw[p.id]?"ชนะกองนี้":"กดถ้าชนะกองนี้"}</button></div>`;
+  if(p.seat==null)body=`<p class="muted" style="margin:0">${mine?"คุณยืนดูอยู่":esc(p.name)+" ยืนดูอยู่"} แตะที่นั่งว่างบนโต๊ะเพื่อนั่ง แล้วจึงวางเดิมพันได้</p>`;
+  else if(poker){}
   else if(isD)body=`<p class="muted" style="margin:0">${mine?"คุณเป็น":esc(p.name)+" เป็น"}เจ้ามือ รอทุกคนวางเดิมพันและใส่ผล แล้วกดบันทึกรอบ</p>`;
   else body=ks.map((k,i)=>handHTML(p,k,i,n)).join("");
   return `<div class="panel"><div class="who"><h3>${mine?"ปุ่มของคุณ":"กำลังใส่แทน "+esc(p.name)}</h3>${mine?"":'<button class="mini" data-act="ctrlx">กลับมาของฉัน</button>'}</div>
-  <div class="who"><span style="display:flex;gap:6px;flex-wrap:wrap">${topBtn(p)}${!poker&&!isD&&n<5?`<button class="mini" data-act="addhand" data-id="${p.id}">+ เพิ่มขา</button>`:""}${!poker&&!isD&&n>1?`<button class="mini" data-act="delhand" data-id="${p.id}">ลบขา ${n}</button>`:""}</span></div>${topHTML(p)}
+  <div class="who"><span style="display:flex;gap:6px;flex-wrap:wrap">${topBtn(p)}${!poker&&!isD&&n<5?`<button class="mini" data-act="addhand" data-id="${p.id}">+ เพิ่มขา</button>`:""}${!poker&&!isD&&n>1?`<button class="mini" data-act="delhand" data-id="${p.id}">ลบขา ${n}</button>`:""}${p.seat!=null&&!isD?`<button class="mini" data-act="stand" data-id="${p.id}">ลุกจากโต๊ะ</button>`:""}</span></div>${topHTML(p)}
   ${body}</div>`}
 // ---- ปุ่มคุมโต๊ะ: เห็นเฉพาะเจ้ามือ (หรือทุกคนถ้าเจ้ามือไม่ออนไลน์) ----
 function hostHTML(){if(!isHost())return"";const poker=R.game==="poker";
@@ -362,6 +372,8 @@ document.addEventListener("click",async e=>{
   else if(a==="dealerno"){dealerPick=null;render()}
   else if(a==="seat"){if(id===me){ctrl=null;throwTo=null}else throwTo=throwTo===id?null:id;render()}
   else if(a==="sheetx"){throwTo=null;render()}
+  else if(a==="sit")send("sit",{id:ctrl||me,seat:Number(b.dataset.seat)});
+  else if(a==="stand")send("stand",{id});
   else if(a==="throw"){if(throwTo)post("throw",{from:me,to:throwTo,item:b.dataset.item})}
   else if(a==="ctrl"){ctrl=id;throwTo=null;render()}
   else if(a==="ctrlx"){ctrl=null;render()}
